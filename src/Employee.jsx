@@ -1,0 +1,210 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, tagClass } from './supabase.js'
+import { Tabs, ChangePassword } from './Shared.jsx'
+
+export default function Employee({ me }) {
+  const [tab, setTab] = useState('today')
+  return (
+    <>
+      <Tabs tabs={[['today', 'Today'], ['history', 'History'], ['leave', 'Leave'], ['profile', 'Profile']]} tab={tab} setTab={setTab} />
+      {tab === 'today' && <Today me={me} />}
+      {tab === 'history' && <History me={me} />}
+      {tab === 'leave' && <Leave me={me} />}
+      {tab === 'profile' && <Profile me={me} />}
+    </>
+  )
+}
+
+function Today({ me }) {
+  const [rec, setRec] = useState(null)
+  const [cal, setCal] = useState(null)
+  const [on, setOn] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const video = useRef()
+  const stream = useRef()
+
+  const load = async () => {
+    const a = await supabase.from('attendance').select('*').eq('user_id', me.id).eq('date', today()).maybeSingle()
+    setRec(a.data)
+    const c = await supabase.from('calendar_days').select('*').eq('date', today()).maybeSingle()
+    setCal(c.data)
+  }
+  const stop = () => {
+    stream.current?.getTracks().forEach((t) => t.stop())
+    stream.current = null
+    setOn(false)
+  }
+  useEffect(() => { load(); return stop }, [])
+  useEffect(() => { if (on && video.current) video.current.srcObject = stream.current }, [on])
+
+  async function start() {
+    setMsg('')
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+      setOn(true)
+    } catch {
+      setMsg('Camera is blocked. Allow camera access in your browser settings and try again.')
+    }
+  }
+
+  async function capture() {
+    const v = video.current
+    if (!v?.videoWidth) return setMsg('Camera is not ready yet. Wait a second and try again.')
+    setBusy(true)
+    setMsg('')
+    const c = document.createElement('canvas')
+    c.width = 480
+    c.height = Math.round((480 * v.videoHeight) / v.videoWidth)
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.7))
+    const path = `${me.id}/${Date.now()}.jpg`
+    const up = await supabase.storage.from('selfies').upload(path, blob, { contentType: 'image/jpeg' })
+    if (up.error) { setMsg(up.error.message); setBusy(false); return }
+    const { error } = await supabase.rpc('mark_attendance', { p_path: path })
+    setMsg(error ? error.message : 'Attendance marked')
+    stop()
+    await load()
+    setBusy(false)
+  }
+
+  async function out() {
+    const { error } = await supabase.rpc('check_out')
+    setMsg(error ? error.message : 'Checked out')
+    load()
+  }
+
+  return (
+    <div className="card">
+      <h3>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</h3>
+      {cal && <p><span className="tag warn">{cal.type}</span> {cal.title}</p>}
+      {rec ? (
+        <>
+          <p>Checked in at <b>{fmtTime(rec.check_in)}</b>{rec.check_out && <> and out at <b>{fmtTime(rec.check_out)}</b></>}</p>
+          {!rec.check_out && <button className="green" onClick={out}>Check out</button>}
+        </>
+      ) : (
+        <>
+          {on && <video ref={video} autoPlay playsInline muted />}
+          {!on
+            ? <button onClick={start}>Open camera</button>
+            : <button disabled={busy} onClick={capture}>{busy ? 'Saving...' : 'Take selfie and mark attendance'}</button>}
+        </>
+      )}
+      <p>{msg}</p>
+    </div>
+  )
+}
+
+function History({ me }) {
+  const [m, setM] = useState(today().slice(0, 7))
+  const [rows, setRows] = useState([])
+
+  useEffect(() => {
+    (async () => {
+      const days = daysOfMonth(m)
+      const [a, b] = [days[0], days[days.length - 1]]
+      const [att, lv, cl] = await Promise.all([
+        supabase.from('attendance').select('*').eq('user_id', me.id).gte('date', a).lte('date', b),
+        supabase.from('leave_requests').select('*').eq('user_id', me.id),
+        supabase.from('calendar_days').select('*').gte('date', a).lte('date', b),
+      ])
+      const cal = Object.fromEntries((cl.data || []).map((x) => [x.date, x]))
+      const am = Object.fromEntries((att.data || []).map((x) => [x.date, x]))
+      setRows(days.map((d) => ({ d, at: am[d], st: statusOf(d, am[d], lv.data || [], cal) })))
+    })()
+  }, [m])
+
+  const count = (s) => rows.filter((r) => r.st === s).length
+  return (
+    <div className="card">
+      <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
+      <p>Present: <b>{count('Present')}</b> &nbsp; Absent: <b>{count('Absent')}</b> &nbsp; Leave: <b>{count('Leave')}</b></p>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.d}>
+                <td>{r.d.slice(8)}/{r.d.slice(5, 7)}</td>
+                <td><span className={tagClass(r.st)}>{r.st || '-'}</span></td>
+                <td>{fmtTime(r.at?.check_in)}</td>
+                <td>{fmtTime(r.at?.check_out)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function Leave({ me }) {
+  const blank = { from_date: today(), to_date: today(), type: 'Casual', reason: '' }
+  const [list, setList] = useState([])
+  const [f, setF] = useState(blank)
+  const [msg, setMsg] = useState('')
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  const load = async () => {
+    const { data } = await supabase.from('leave_requests').select('*').eq('user_id', me.id).order('created_at', { ascending: false })
+    setList(data || [])
+  }
+  useEffect(() => { load() }, [])
+
+  async function submit(e) {
+    e.preventDefault()
+    if (f.to_date < f.from_date) return setMsg('The end date is before the start date')
+    const { error } = await supabase.from('leave_requests').insert({ ...f, user_id: me.id })
+    setMsg(error ? error.message : 'Leave request sent')
+    if (!error) { setF(blank); load() }
+  }
+
+  return (
+    <>
+      <form className="card" onSubmit={submit}>
+        <h3>Request leave</h3>
+        <label>From</label><input type="date" value={f.from_date} onChange={set('from_date')} required />
+        <label>To</label><input type="date" value={f.to_date} onChange={set('to_date')} required />
+        <label>Type</label>
+        <select value={f.type} onChange={set('type')}>
+          <option>Casual</option><option>Sick</option><option>Earned</option><option>Other</option>
+        </select>
+        <label>Reason</label><textarea rows="2" value={f.reason} onChange={set('reason')} />
+        <button>Send request</button>
+        <p>{msg}</p>
+      </form>
+      <div className="card scroll">
+        <h3>My requests</h3>
+        {list.length === 0 && <p>No leave requests yet.</p>}
+        <table>
+          <tbody>
+            {list.map((l) => (
+              <tr key={l.id}>
+                <td>{l.from_date} to {l.to_date}</td>
+                <td>{l.type}</td>
+                <td><span className={'tag ' + (l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn')}>{l.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
+function Profile({ me }) {
+  return (
+    <>
+      <div className="card">
+        <h3>My details</h3>
+        <p>Employee ID: <b>{me.employee_id}</b></p>
+        <p>Name: <b>{me.name}</b></p>
+        <p>Designation: <b>{me.designation || '-'}</b></p>
+        <p>Phone: <b>{me.phone || '-'}</b></p>
+        <p>Joined: <b>{me.joined_on}</b></p>
+      </div>
+      <ChangePassword />
+    </>
+  )
+}

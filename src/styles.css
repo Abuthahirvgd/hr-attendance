@@ -31,4 +31,5 @@ video { width:100%; max-width:320px; border-radius:10px; display:block; margin:8
 .grid7 { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; }
 .grid7 > div { text-align:center; font-size:13px; }
 .grid7 .day { background:#f6f9f8; border:1px solid #d3deda; border-radius:8px; min-height:60px; padding:4px; cursor:pointer; font-size:11px; text-align:left; overflow:hidden; }
+.grid7 .day.readonly { cursor:default; }
 .grid7 .day.off { background:#f8d7d7; } .grid7 .day.ev { background:#fdeeb8; } .grid7 .day.sel { outline:2px solid var(--brand); }

@@ -1,17 +1,52 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, tagClass } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass } from './supabase.js'
 import { Tabs, ChangePassword } from './Shared.jsx'
 
 export default function Employee({ me }) {
   const [tab, setTab] = useState('today')
   return (
     <>
-      <Tabs tabs={[['today', 'Today'], ['history', 'History'], ['leave', 'Leave'], ['profile', 'Profile']]} tab={tab} setTab={setTab} />
+      <Tabs tabs={[['today', 'Today'], ['history', 'History'], ['leave', 'Leave'], ['cal', 'Calendar'], ['profile', 'Profile']]} tab={tab} setTab={setTab} />
       {tab === 'today' && <Today me={me} />}
       {tab === 'history' && <History me={me} />}
       {tab === 'leave' && <Leave me={me} />}
+      {tab === 'cal' && <Calendar />}
       {tab === 'profile' && <Profile me={me} />}
     </>
+  )
+}
+
+function Calendar() {
+  const [m, setM] = useState(today().slice(0, 7))
+  const [cal, setCal] = useState({})
+  const days = daysOfMonth(m)
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.from('calendar_days').select('*').gte('date', days[0]).lte('date', days[days.length - 1])
+      setCal(Object.fromEntries((data || []).map((x) => [x.date, x])))
+    })()
+  }, [m])
+
+  return (
+    <div className="card">
+      <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
+      <p>Sundays are off by default unless marked as working.</p>
+      <div className="grid7">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => <div key={w}>{w}</div>)}
+        {Array.from({ length: new Date(days[0] + 'T00:00:00').getDay() }, (_, i) => <div key={'b' + i} />)}
+        {days.map((d) => {
+          const off = isOff(d, cal)
+          const c = cal[d]
+          const cls = 'day readonly ' + (off ? 'off' : c ? 'ev' : '')
+          return (
+            <div key={d} className={cls} aria-label={`${d}${c ? `, ${c.title || c.type}` : off ? `, ${off}` : ''}`}>
+              <b>{+d.slice(8)}</b><br />{c ? (c.title || c.type) : off || ''}
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

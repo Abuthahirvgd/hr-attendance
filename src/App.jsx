@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, idToEmail } from './supabase.js'
 import Employee from './Employee.jsx'
 import Admin from './Admin.jsx'
+import { Icon, initials } from './Shared.jsx'
 
 function Login({ msg }) {
   const [id, setId] = useState('')
@@ -19,15 +20,19 @@ function Login({ msg }) {
   }
 
   return (
+    <div className="login-wrap">
     <form className="card login" onSubmit={submit}>
-      <h2>HR Attendance</h2>
+      <div className="brand-mark"><Icon name="clock" size={22} /></div>
+      <h2>Welcome back</h2>
+      <p className="muted" style={{ marginBottom: 20 }}>Sign in to HR Attendance with your Employee ID.</p>
       <label>Employee ID</label>
       <input value={id} onChange={(e) => setId(e.target.value)} autoCapitalize="characters" required />
       <label>Password</label>
       <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required />
       <button disabled={busy}>{busy ? 'Logging in...' : 'Log in'}</button>
-      <p className="err">{err}</p>
+      {err && <p className="err">{err}</p>}
     </form>
+    </div>
   )
 }
 
@@ -59,8 +64,18 @@ export default function App() {
   return (
     <>
       <header>
-        <b>{profile.name} ({profile.employee_id})</b>
-        <button onClick={() => supabase.auth.signOut()}>Log out</button>
+        <div className="brand">
+          <div className="brand-mark"><Icon name="clock" size={18} /></div>
+          HR Attendance
+        </div>
+        <div className="user-chip">
+          <div className="who">
+            <b>{profile.name}</b>
+            <small>{profile.employee_id} · {profile.role === 'admin' ? 'Administrator' : profile.designation || 'Employee'}</small>
+          </div>
+          <div className="avatar">{initials(profile.name)}</div>
+          <button className="sm" onClick={() => supabase.auth.signOut()}>Log out</button>
+        </div>
       </header>
       <main>{profile.role === 'admin' ? <Admin /> : <Employee me={profile} />}</main>
     </>

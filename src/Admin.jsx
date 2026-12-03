@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass } from './supabase.js'
-import { Tabs, Selfie, ChangePassword } from './Shared.jsx'
+import { Tabs, Selfie, ChangePassword, Icon, initials } from './Shared.jsx'
 
 export default function Admin() {
   const [tab, setTab] = useState('dash')
@@ -10,7 +10,7 @@ export default function Admin() {
         tabs={[['dash', 'Dashboard'], ['att', 'Attendance'], ['emp', 'Employees'], ['leave', 'Leaves'], ['cal', 'Calendar'], ['me', 'Account']]}
         tab={tab} setTab={setTab}
       />
-      {tab === 'dash' && <Dash />}
+      {tab === 'dash' && <Dash go={setTab} />}
       {tab === 'att' && <Attendance />}
       {tab === 'emp' && <Employees />}
       {tab === 'leave' && <Leaves />}
@@ -22,38 +22,200 @@ export default function Admin() {
 
 const asMap = (rows) => Object.fromEntries((rows || []).map((x) => [x.date, x]))
 
-function Dash() {
+// Status colors: each one is always shown with its label, never color alone.
+const SEG = [
+  ['present', 'Present', 'var(--good)'],
+  ['onLeave', 'On leave', 'var(--warn)'],
+  ['absent', 'Not marked', 'var(--serious)'],
+]
+
+function greeting() {
+  const h = +new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' })
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+function Dash({ go }) {
   const [s, setS] = useState(null)
   useEffect(() => {
     (async () => {
       const t = today()
       const [e, a, l, c] = await Promise.all([
-        supabase.from('profiles').select('id').eq('role', 'employee').eq('active', true),
-        supabase.from('attendance').select('user_id').eq('date', t),
-        supabase.from('leave_requests').select('*').in('status', ['pending', 'approved']),
+        supabase.from('profiles').select('id,name,employee_id,designation').eq('role', 'employee').eq('active', true),
+        supabase.from('attendance').select('user_id,check_in,check_out').eq('date', t),
+        supabase.from('leave_requests').select('*, profiles(employee_id,name)').in('status', ['pending', 'approved']).order('created_at', { ascending: false }),
         supabase.from('calendar_days').select('*').eq('date', t),
       ])
+      const people = Object.fromEntries((e.data || []).map((p) => [p.id, p]))
+      const leaves = l.data || []
       const total = (e.data || []).length
       const present = (a.data || []).length
-      const onLeave = (l.data || []).filter((x) => x.status === 'approved' && x.from_date <= t && t <= x.to_date).length
+      const onLeaveList = leaves.filter((x) => x.status === 'approved' && x.from_date <= t && t <= x.to_date)
+      const onLeave = onLeaveList.length
       const off = isOff(t, asMap(c.data))
-      setS({ total, present, onLeave, off, pending: (l.data || []).filter((x) => x.status === 'pending').length,
-        absent: off ? 0 : Math.max(0, total - present - onLeave) })
+      const recent = [...(a.data || [])]
+        .sort((x, y) => (y.check_in || '').localeCompare(x.check_in || ''))
+        .slice(0, 6)
+        .map((r) => ({ ...r, p: people[r.user_id] }))
+      setS({
+        total, present, onLeave, off, recent, onLeaveList,
+        pendingList: leaves.filter((x) => x.status === 'pending'),
+        checkedOut: (a.data || []).filter((x) => x.check_out).length,
+        absent: off ? 0 : Math.max(0, total - present - onLeave),
+      })
     })()
   }, [])
-  if (!s) return <p>Loading...</p>
+
+  const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+
+  if (!s) {
+    return (
+      <>
+        <div className="skeleton" style={{ height: 56, marginBottom: 18 }} />
+        <div className="tiles">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton" style={{ height: 118 }} />)}</div>
+        <div className="skeleton" style={{ height: 240 }} />
+      </>
+    )
+  }
+
+  const expected = Math.max(0, s.total - s.onLeave)
+  const rate = expected ? Math.min(100, Math.round((s.present / expected) * 100)) : 0
+  const segTotal = s.present + s.onLeave + s.absent
+
   return (
     <>
-      {s.off && <p className="card">Today is a day off: <b>{s.off}</b></p>}
+      <div className="page-head">
+        <div>
+          <h2>{greeting()}, Admin</h2>
+          <p>{dateLabel}</p>
+        </div>
+        <button className="grey" onClick={() => go('att')}>View today's attendance</button>
+      </div>
+
+      {s.off && (
+        <div className="banner"><Icon name="sun" /> Today is a day off: <b>{s.off}</b></div>
+      )}
+
       <div className="tiles">
-        <div className="tile"><b>{s.total}</b>Employees</div>
-        <div className="tile"><b>{s.present}</b>Present today</div>
-        <div className="tile"><b>{s.onLeave}</b>On leave</div>
-        <div className="tile"><b>{s.absent}</b>Not marked yet</div>
-        <div className="tile"><b>{s.pending}</b>Leave requests waiting</div>
+        <Tile tone="brand" icon="users" value={s.total} label="Active employees" sub="On the payroll today" />
+        <Tile tone="good" icon="check" value={s.present} label="Present today" sub={`${s.checkedOut} checked out`} />
+        <Tile tone="warn" icon="plane" value={s.onLeave} label="On leave" sub="Approved leave today" />
+        <Tile tone="bad" icon="alert" value={s.absent} label="Not marked yet" sub={s.off ? 'Day off' : 'Yet to check in'} />
+        <Tile tone="info" icon="inbox" value={s.pendingList.length} label="Leave requests" sub="Waiting for decision" onClick={() => go('leave')} />
+      </div>
+
+      <div className="dash-grid">
+        <div className="card">
+          <div className="card-head">
+            <h3>Today's attendance</h3>
+            <span className="muted">{s.present} of {expected} expected</span>
+          </div>
+          <div className="rate">
+            <b>{s.off ? '—' : `${rate}%`}</b>
+            <span className="muted">{s.off ? 'No attendance expected today' : 'attendance rate'}</span>
+          </div>
+          <div className="stack" role="img"
+            aria-label={SEG.map(([k, l]) => `${l}: ${s[k]}`).join(', ')}>
+            {segTotal > 0 && SEG.map(([k, l, c]) => s[k] > 0 && (
+              <span key={k} style={{ flexGrow: s[k], background: c }} title={`${l}: ${s[k]} (${Math.round((s[k] / segTotal) * 100)}%)`} />
+            ))}
+          </div>
+          <div className="legend">
+            {SEG.map(([k, l, c]) => (
+              <div key={k}>
+                <div className="k"><span className="dot" style={{ background: c }} />{l}</div>
+                <div className="v">{s[k]}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <h3>Pending leave requests</h3>
+            <button className="ghost sm" onClick={() => go('leave')}>Review all <Icon name="arrow" size={14} /></button>
+          </div>
+          {s.pendingList.length === 0
+            ? <div className="empty">All caught up — no requests waiting.</div>
+            : (
+              <ul className="list">
+                {s.pendingList.slice(0, 4).map((l) => (
+                  <li key={l.id}>
+                    <div className="avatar">{initials(l.profiles?.name)}</div>
+                    <div className="grow">
+                      <b>{l.profiles?.name || 'Unknown'}</b>
+                      <small>{l.type} · {fmtRange(l.from_date, l.to_date)}</small>
+                    </div>
+                    <span className="tag warn">Pending</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <h3>Recent check-ins</h3>
+            <button className="ghost sm" onClick={() => go('att')}>See all <Icon name="arrow" size={14} /></button>
+          </div>
+          {s.recent.length === 0
+            ? <div className="empty">No one has checked in yet today.</div>
+            : (
+              <ul className="list">
+                {s.recent.map((r) => (
+                  <li key={r.user_id}>
+                    <div className="avatar">{initials(r.p?.name)}</div>
+                    <div className="grow">
+                      <b>{r.p?.name || 'Former employee'}</b>
+                      <small>{r.p?.employee_id}{r.p?.designation ? ` · ${r.p.designation}` : ''}</small>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <b style={{ fontSize: 14 }}>{fmtTime(r.check_in)}</b>
+                      <div className="muted">{r.check_out ? `Out ${fmtTime(r.check_out)}` : 'Working'}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
+
+        <div className="card">
+          <div className="card-head"><h3>On leave today</h3></div>
+          {s.onLeaveList.length === 0
+            ? <div className="empty">Everyone is in today.</div>
+            : (
+              <ul className="list">
+                {s.onLeaveList.slice(0, 6).map((l) => (
+                  <li key={l.id}>
+                    <div className="avatar">{initials(l.profiles?.name)}</div>
+                    <div className="grow">
+                      <b>{l.profiles?.name || 'Unknown'}</b>
+                      <small>{l.type} leave · until {fmtRange(l.to_date)}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </div>
       </div>
     </>
   )
+}
+
+const fmtDay = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const fmtRange = (a, b) => (!b || a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`)
+
+function Tile({ tone, icon, value, label, sub, onClick }) {
+  const body = (
+    <>
+      <div className="ico"><Icon name={icon} /></div>
+      <b>{value}</b>
+      <div className="lbl">{label}</div>
+      {sub && <div className="sub">{sub}</div>}
+    </>
+  )
+  return onClick
+    ? <button className={`tile ${tone}`} onClick={onClick}>{body}</button>
+    : <div className={`tile ${tone}`}>{body}</div>
 }
 
 function Attendance() {

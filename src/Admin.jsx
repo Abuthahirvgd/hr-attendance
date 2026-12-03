@@ -175,6 +175,9 @@ function Employees() {
 function Leaves() {
   const [list, setList] = useState([])
   const [flt, setFlt] = useState('pending')
+  const [rejecting, setRejecting] = useState(null)
+  const [rejectReason, setRejectReason] = useState('')
+  const [msg, setMsg] = useState('')
   const load = async () => {
     let q = supabase.from('leave_requests').select('*, profiles(employee_id,name)').order('created_at', { ascending: false })
     if (flt !== 'all') q = q.eq('status', flt)
@@ -182,8 +185,16 @@ function Leaves() {
     setList(data || [])
   }
   useEffect(() => { load() }, [flt])
-  async function decide(id, status) {
-    await supabase.from('leave_requests').update({ status, reviewed_at: new Date().toISOString() }).eq('id', id)
+  async function decide(id, status, reason = null) {
+    const { error } = await supabase.from('leave_requests').update({
+      status,
+      reviewed_at: new Date().toISOString(),
+      rejection_reason: status === 'rejected' ? reason : null,
+    }).eq('id', id)
+    if (error) { setMsg(error.message); return }
+    setMsg('')
+    setRejecting(null)
+    setRejectReason('')
     load()
   }
   return (
@@ -194,6 +205,7 @@ function Leaves() {
         <option value="rejected">Rejected</option>
         <option value="all">All</option>
       </select>
+      {msg && <p className="err">{msg}</p>}
       {list.length === 0 && <p>No leave requests here.</p>}
       <div className="scroll">
         <table>
@@ -206,11 +218,36 @@ function Leaves() {
                 <td style={{ whiteSpace: 'normal' }}>{l.reason}</td>
                 <td>
                   {l.status === 'pending' ? (
+                    rejecting === l.id ? (
+                      <form onSubmit={(e) => {
+                        e.preventDefault()
+                        const reason = rejectReason.trim()
+                        if (!reason) { setMsg('Enter a reason for rejecting this request'); return }
+                        decide(l.id, 'rejected', reason)
+                      }}>
+                        <label htmlFor={`rejection-${l.id}`}>Reason for rejection</label>
+                        <textarea
+                          id={`rejection-${l.id}`}
+                          rows="2"
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          required
+                        />
+                        <button className="sm red">Confirm rejection</button>{' '}
+                        <button className="sm grey" type="button" onClick={() => { setRejecting(null); setRejectReason(''); setMsg('') }}>Cancel</button>
+                      </form>
+                    ) : (
+                      <>
+                        <button className="sm green" onClick={() => decide(l.id, 'approved')}>Approve</button>{' '}
+                        <button className="sm red" onClick={() => { setRejecting(l.id); setRejectReason(''); setMsg('') }}>Reject</button>
+                      </>
+                    )
+                  ) : (
                     <>
-                      <button className="sm green" onClick={() => decide(l.id, 'approved')}>Approve</button>{' '}
-                      <button className="sm red" onClick={() => decide(l.id, 'rejected')}>Reject</button>
+                      <span className={'tag ' + (l.status === 'approved' ? 'ok' : 'bad')}>{l.status}</span>
+                      {l.status === 'rejected' && l.rejection_reason && <p><b>Rejection note:</b> {l.rejection_reason}</p>}
                     </>
-                  ) : <span className={'tag ' + (l.status === 'approved' ? 'ok' : 'bad')}>{l.status}</span>}
+                  )}
                 </td>
               </tr>
             ))}

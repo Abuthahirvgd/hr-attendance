@@ -218,7 +218,10 @@ function Leave({ me }) {
               <tr key={l.id}>
                 <td>{l.from_date} to {l.to_date}</td>
                 <td>{l.type}</td>
-                <td><span className={'tag ' + (l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn')}>{l.status}</span></td>
+                <td>
+                  <span className={'tag ' + (l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn')}>{l.status}</span>
+                  {l.status === 'rejected' && l.rejection_reason && <p><b>Admin note:</b> {l.rejection_reason}</p>}
+                </td>
               </tr>
             ))}
           </tbody>

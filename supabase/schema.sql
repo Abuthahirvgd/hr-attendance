@@ -29,7 +29,8 @@ create table leave_requests (
   reason text,
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   created_at timestamptz default now(),
-  reviewed_at timestamptz
+  reviewed_at timestamptz,
+  rejection_reason text
 );
 
 create table calendar_days (

@@ -59,6 +59,7 @@ Download from https://code.visualstudio.com. It makes editing files easier. Note
    - If you see "already exists" you ran it twice. That is fine, ignore it.
    - If you see another red error, copy the message and send it to me.
 6. Check: left menu **Table Editor** should now show `profiles`, `attendance`, `leave_requests`, `calendar_days`. Left menu **Storage** should show a bucket called `selfies`.
+   - If this is an existing project, also run the SQL in `supabase/migrations/20261201_add_leave_rejection_reason.sql` in the SQL Editor. This adds the column used to save admin rejection notes.
 
 ### 2.3 Turn off public sign-up (important for security)
 Only the admin should create accounts.
@@ -181,7 +182,7 @@ Before clicking Deploy, open **Environment Variables** and add these four, one b
 4. Log out. Open the link on your **phone** (Chrome or Safari). Log in with `EMP001` and the password.
 5. **Today tab > Open camera.** Allow camera when the browser asks. Take the selfie. You should see "Attendance marked".
 6. Log in as `ADMIN` again > **Attendance** tab. EMP001 shows Present with the time. Press **View** to see the selfie.
-7. On the phone: **Leave** tab, send a request. As admin: **Leaves** tab > Approve. On the phone, the status changes to approved.
+7. On the phone: **Leave** tab, send a request. As admin: **Leaves** tab > Approve, or choose **Reject**, enter a reason, and confirm. The employee can see the rejection note with the status in **Leave**.
 
 If all seven work, you are done. Give employees the web link, their Employee ID, and their first password. Ask them to change it in **Profile**.
 Tip: on the phone, open the browser menu and choose **Add to Home screen** so it opens like an app.

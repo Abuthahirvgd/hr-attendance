@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
 import { Tabs, ChangePassword } from './Shared.jsx'
 
 export default function Employee({ me }) {
@@ -154,10 +154,14 @@ function History({ me }) {
   return (
     <div className="card">
       <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
-      <p>Present: <b>{count('Present')}</b> &nbsp; Absent: <b>{count('Absent')}</b> &nbsp; Leave: <b>{count('Leave')}</b></p>
+      <p>
+        Present: <b>{count('Present')}</b> &nbsp; Half day: <b>{count('Half day')}</b> &nbsp;
+        Absent: <b>{count('Absent')}</b> &nbsp; Leave: <b>{count('Leave')}</b>
+        {count('No check-out') > 0 && <> &nbsp; No check-out: <b>{count('No check-out')}</b></>}
+      </p>
       <div className="scroll">
         <table>
-          <thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th></tr></thead>
+          <thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.d}>
@@ -165,6 +169,7 @@ function History({ me }) {
                 <td><span className={tagClass(r.st)}>{r.st || '-'}</span></td>
                 <td>{fmtTime(r.at?.check_in)}</td>
                 <td>{fmtTime(r.at?.check_out)}</td>
+                <td>{fmtHours(workedHours(r.at))}</td>
               </tr>
             ))}
           </tbody>

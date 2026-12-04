@@ -29,8 +29,33 @@ export function isOff(d, cal) {
   return new Date(d + 'T00:00:00').getDay() === 0 ? 'Sunday' : null
 }
 
+// Attendance rules (hours = check-out minus check-in, lunch hour included):
+//   9h or more -> Present, 4h up to 9h -> Half day, under 4h -> Absent.
+// On a calendar 'half-day', 4h or more counts as Present.
+export const FULL_DAY_HOURS = 9
+export const HALF_DAY_HOURS = 4
+
+export const workedHours = (att) =>
+  att?.check_in && att?.check_out ? (new Date(att.check_out) - new Date(att.check_in)) / 36e5 : null
+
+// 8.5 -> '8h 30m'. Rounds down so it never shows more than was worked.
+export const fmtHours = (h) => {
+  if (h == null) return '-'
+  const m = Math.max(0, Math.floor(h * 60))
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
+
+function statusFromHours(d, att, cal) {
+  if (!att.check_out) return d === today() ? 'Working' : 'No check-out'
+  const h = workedHours(att)
+  const full = cal[d]?.type === 'half-day' ? HALF_DAY_HOURS : FULL_DAY_HOURS
+  if (h >= full) return 'Present'
+  if (h >= HALF_DAY_HOURS) return 'Half day'
+  return 'Absent'
+}
+
 export function statusOf(d, att, leaves, cal) {
-  if (att) return 'Present'
+  if (att) return statusFromHours(d, att, cal)
   if (leaves.some((l) => l.status === 'approved' && l.from_date <= d && d <= l.to_date)) return 'Leave'
   const off = isOff(d, cal)
   if (off) return off
@@ -40,4 +65,6 @@ export function statusOf(d, att, leaves, cal) {
 }
 
 export const tagClass = (s) =>
-  'tag ' + (s === 'Present' ? 'ok' : s === 'Absent' ? 'bad' : s === 'Leave' || s === 'Not marked' ? 'warn' : '')
+  'tag ' + (s === 'Present' ? 'ok'
+    : s === 'Absent' || s === 'No check-out' ? 'bad'
+    : s === 'Leave' || s === 'Not marked' || s === 'Half day' ? 'warn' : '')

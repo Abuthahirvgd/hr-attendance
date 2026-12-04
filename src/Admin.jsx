@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
 import { Tabs, Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
 
 export default function Admin() {
@@ -241,13 +241,14 @@ function Attendance() {
       <input type="date" value={d} onChange={(e) => setD(e.target.value)} />
       <div className="scroll">
         <table>
-          <thead><tr><th>ID</th><th>Name</th><th>Status</th><th>In</th><th>Out</th><th>Selfie</th></tr></thead>
+          <thead><tr><th>ID</th><th>Name</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Selfie</th></tr></thead>
           <tbody>
             {rows.map(({ p, at, st }) => (
               <tr key={p.id}>
                 <td>{p.employee_id}</td><td>{p.name}</td>
                 <td><span className={tagClass(st)}>{st || '-'}</span></td>
                 <td>{fmtTime(at?.check_in)}</td><td>{fmtTime(at?.check_out)}</td>
+                <td>{fmtHours(workedHours(at))}</td>
                 <td><Selfie path={at?.selfie_path} /></td>
               </tr>
             ))}

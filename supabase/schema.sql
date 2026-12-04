@@ -47,6 +47,10 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles where id = auth.uid() and role = 'admin' and active);
 $$;
 
+-- Table permissions (row-level security below still decides which rows each user can use)
+grant select, insert, update, delete on public.profiles to service_role;
+grant select, update on public.profiles to authenticated;
+
 alter table profiles enable row level security;
 alter table attendance enable row level security;
 alter table leave_requests enable row level security;

@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
-import { Tabs, ChangePassword } from './Shared.jsx'
+import { ChangePassword } from './Shared.jsx'
 
-export default function Employee({ me }) {
-  const [tab, setTab] = useState('today')
+// [key, label, icon, sidebar group]
+export const EMPLOYEE_TABS = [
+  ['today', 'Today', 'sun', 'General'],
+  ['history', 'History', 'clock', 'General'],
+  ['cal', 'Calendar', 'calendar', 'General'],
+  ['leave', 'Leave', 'plane', 'Requests'],
+  ['profile', 'Profile', 'user', 'Settings'],
+]
+
+export default function Employee({ me, tab }) {
   return (
     <>
-      <Tabs tabs={[['today', 'Today'], ['history', 'History'], ['leave', 'Leave'], ['cal', 'Calendar'], ['profile', 'Profile']]} tab={tab} setTab={setTab} />
       {tab === 'today' && <Today me={me} />}
       {tab === 'history' && <History me={me} />}
       {tab === 'leave' && <Leave me={me} />}

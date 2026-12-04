@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 
 export const initials = (name = '') =>
@@ -16,6 +16,10 @@ const PATHS = {
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   x: <path d="M6 6l12 12M18 6 6 18" />,
+  grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
+  calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>,
+  lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>,
 }
 
 // Centered dialog. Closes on Escape or a click on the dimmed background.
@@ -44,10 +48,17 @@ export const Icon = ({ name, size = 18 }) => (
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
 )
 
+// Sidebar menu. tabs = [[key, label, icon, group], ...]
+// A group heading is shown before the first item of each group.
 export const Tabs = ({ tabs, tab, setTab }) => (
   <nav>
-    {tabs.map(([k, l]) => (
-      <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+    {tabs.map(([k, l, icon, group], i) => (
+      <Fragment key={k}>
+        {group && group !== tabs[i - 1]?.[3] && <div className="nav-group">{group}</div>}
+        <button className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
+          <Icon name={icon} size={18} /><span>{l}</span>
+        </button>
+      </Fragment>
     ))}
   </nav>
 )

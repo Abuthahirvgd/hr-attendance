@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
-import { Tabs, Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
+import { Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
 
-export default function Admin() {
-  const [tab, setTab] = useState('dash')
+// [key, label, icon, sidebar group]
+export const ADMIN_TABS = [
+  ['dash', 'Dashboard', 'grid', 'General'],
+  ['att', 'Attendance', 'check', 'General'],
+  ['cal', 'Calendar', 'calendar', 'General'],
+  ['emp', 'Employees', 'users', 'Management'],
+  ['leave', 'Leaves', 'plane', 'Management'],
+  ['me', 'Account', 'lock', 'Settings'],
+]
+
+export default function Admin({ tab, setTab }) {
   return (
     <>
-      <Tabs
-        tabs={[['dash', 'Dashboard'], ['att', 'Attendance'], ['emp', 'Employees'], ['leave', 'Leaves'], ['cal', 'Calendar'], ['me', 'Account']]}
-        tab={tab} setTab={setTab}
-      />
       {tab === 'dash' && <Dash go={setTab} />}
       {tab === 'att' && <Attendance />}
       {tab === 'emp' && <Employees />}
@@ -207,10 +212,12 @@ const fmtRange = (a, b) => (!b || a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtD
 function Tile({ tone, icon, value, label, sub, onClick }) {
   const body = (
     <>
-      <div className="ico"><Icon name={icon} /></div>
-      <b>{value}</b>
-      <div className="lbl">{label}</div>
-      {sub && <div className="sub">{sub}</div>}
+      <div>
+        <b>{value}</b>
+        <div className="lbl">{label}</div>
+        {sub && <div className="sub">{sub}</div>}
+      </div>
+      <div className="ico"><Icon name={icon} size={22} /></div>
     </>
   )
   return onClick

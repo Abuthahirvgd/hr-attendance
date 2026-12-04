@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase, idToEmail } from './supabase.js'
-import Employee from './Employee.jsx'
-import Admin from './Admin.jsx'
-import { Icon, initials } from './Shared.jsx'
+import Employee, { EMPLOYEE_TABS } from './Employee.jsx'
+import Admin, { ADMIN_TABS } from './Admin.jsx'
+import { Icon, Tabs, initials } from './Shared.jsx'
 
 function Login({ msg }) {
   const [id, setId] = useState('')
@@ -61,23 +61,41 @@ export default function App() {
   if (session === undefined || (session && !profile)) return <p className="center">Loading...</p>
   if (!session) return <Login msg={msg} />
 
+  return <Shell profile={profile} />
+}
+
+// Logged-in layout: top bar (logo + user) across the page, sidebar menu on the left, page on the right.
+// On phones the sidebar turns into a menu row under the top bar (see styles.css).
+function Shell({ profile }) {
+  const admin = profile.role === 'admin'
+  const tabs = admin ? ADMIN_TABS : EMPLOYEE_TABS
+  const [tab, setTab] = useState(tabs[0][0])
+  const go = (k) => { setTab(k); window.scrollTo(0, 0) }
+  const title = tabs.find(([k]) => k === tab)?.[1]
+
   return (
-    <>
-      <header>
-        <div className="brand">
-          <div className="brand-mark"><Icon name="clock" size={18} /></div>
-          HR Attendance
-        </div>
+    <div className="app">
+      <header className="topbar">
+        <div className="logo-area"><div className="brand-logo"><img src="/logo-word.png" alt="Worq" /></div></div>
         <div className="user-chip">
           <div className="who">
             <b>{profile.name}</b>
-            <small>{profile.employee_id} · {profile.role === 'admin' ? 'Administrator' : profile.designation || 'Employee'}</small>
+            <small>{profile.employee_id} · {admin ? 'Administrator' : profile.designation || 'Employee'}</small>
           </div>
           <div className="avatar">{initials(profile.name)}</div>
-          <button className="sm" onClick={() => supabase.auth.signOut()}>Log out</button>
+          <button className="sm grey" onClick={() => supabase.auth.signOut()}>Log out</button>
         </div>
       </header>
-      <main>{profile.role === 'admin' ? <Admin /> : <Employee me={profile} />}</main>
-    </>
+      <div className="app-body">
+        <aside className="sidebar"><Tabs tabs={tabs} tab={tab} setTab={go} /></aside>
+        <main>
+          <div className="page-top">
+            <h1 className="page-title">{title}</h1>
+            <div className="crumb">{admin ? 'Admin' : 'Employee'} / <b>{title}</b></div>
+          </div>
+          {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} />}
+        </main>
+      </div>
+    </div>
   )
 }

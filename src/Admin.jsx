@@ -96,7 +96,7 @@ function Dash({ go }) {
       )}
 
       <div className="tiles">
-        <Tile tone="brand" icon="users" value={s.total} label="Active employees" sub="On the payroll today" />
+        <Tile tone="primary" icon="users" value={s.total} label="Active employees" sub="On the payroll today" />
         <Tile tone="good" icon="check" value={s.present} label="Present today" sub={`${s.checkedOut} checked out`} />
         <Tile tone="warn" icon="plane" value={s.onLeave} label="On leave" sub="Approved leave today" />
         <Tile tone="bad" icon="alert" value={s.absent} label="Not marked yet" sub={s.off ? 'Day off' : 'Yet to check in'} />

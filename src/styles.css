@@ -138,7 +138,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand-2); box-sh
 .tile .sub { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
 .tile .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
 .tile::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent, var(--brand)); }
-.tile.brand { --accent: var(--brand); } .tile.brand .ico { background: var(--brand-soft); color: var(--brand); }
+.tile.primary { --accent: var(--brand); } .tile.primary .ico { background: var(--brand-soft); color: var(--brand); }
 .tile.good  { --accent: var(--good); }  .tile.good .ico  { background: var(--good-soft); color: var(--good-ink); }
 .tile.warn  { --accent: var(--warn); }  .tile.warn .ico  { background: var(--warn-soft); color: var(--warn-ink); }
 .tile.bad   { --accent: var(--serious); } .tile.bad .ico { background: #fdebe1; color: #9a3c12; }

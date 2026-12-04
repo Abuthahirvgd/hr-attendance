@@ -60,6 +60,7 @@ Download from https://code.visualstudio.com. It makes editing files easier. Note
    - If you see another red error, copy the message and send it to me.
 6. Check: left menu **Table Editor** should now show `profiles`, `attendance`, `leave_requests`, `calendar_days`. Left menu **Storage** should show a bucket called `selfies`.
    - If this is an existing project, also run the SQL in `supabase/migrations/20261201_add_leave_rejection_reason.sql` in the SQL Editor. This adds the column used to save admin rejection notes.
+   - Existing project: also run `supabase/migrations/20261204_add_employee_dob_department.sql`. This adds the employee Date of birth and Department fields.
 
 ### 2.3 Turn off public sign-up (important for security)
 Only the admin should create accounts.

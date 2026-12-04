@@ -250,8 +250,10 @@ function Profile({ me }) {
         <h3>My details</h3>
         <p>Employee ID: <b>{me.employee_id}</b></p>
         <p>Name: <b>{me.name}</b></p>
+        <p>Department: <b>{me.department || '-'}</b></p>
         <p>Designation: <b>{me.designation || '-'}</b></p>
         <p>Phone: <b>{me.phone || '-'}</b></p>
+        <p>Date of birth: <b>{me.dob ? new Date(me.dob + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</b></p>
         <p>Joined: <b>{me.joined_on}</b></p>
       </div>
       <ChangePassword />

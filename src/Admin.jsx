@@ -266,10 +266,13 @@ function Attendance() {
   )
 }
 
+const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
+
 function Employees() {
-  const blank = { employee_id: '', name: '', designation: '', phone: '', password: '' }
+  const blank = { employee_id: '', name: '', department: '', designation: '', phone: '', dob: '', joined_on: today(), password: '' }
   const [list, setList] = useState([])
   const [f, setF] = useState(blank)
+  const [editing, setEditing] = useState(null) // the employee being edited, or null when adding
   const [msg, setMsg] = useState('')
   const [notice, setNotice] = useState('')
   const [open, setOpen] = useState(false)
@@ -279,10 +282,19 @@ function Employees() {
 
   const term = q.trim().toLowerCase()
   const shown = term
-    ? list.filter((p) => [p.name, p.employee_id, p.designation].some((v) => (v || '').toLowerCase().includes(term)))
+    ? list.filter((p) => [p.name, p.employee_id, p.designation, p.department].some((v) => (v || '').toLowerCase().includes(term)))
     : list
+  const departments = [...new Set(list.map((p) => p.department).filter(Boolean))].sort()
 
-  function openForm() { setF(blank); setMsg(''); setNotice(''); setOpen(true) }
+  function openAdd() { setEditing(null); setF(blank); setMsg(''); setNotice(''); setOpen(true) }
+  function openEdit(p) {
+    setEditing(p)
+    setF({
+      employee_id: p.employee_id, name: p.name, department: p.department || '', designation: p.designation || '',
+      phone: p.phone || '', dob: p.dob || '', joined_on: p.joined_on || '', password: '',
+    })
+    setMsg(''); setNotice(''); setOpen(true)
+  }
   function closeForm() { if (!busy) setOpen(false) }
 
   const load = async () => {
@@ -304,14 +316,15 @@ function Employees() {
       return { error: 'Server function not reachable. It only works on the deployed Vercel site (see Detail.md).' }
     }
   }
-  async function add(e) {
+  async function save(e) {
     e.preventDefault()
     setBusy(true)
     setMsg('')
-    const r = await api({ action: 'create', ...f })
+    const r = await api(editing ? { action: 'update', id: editing.id, ...f } : { action: 'create', ...f })
     setBusy(false)
     if (r.error) { setMsg(r.error); return }
-    setNotice(`${f.name} (${f.employee_id}) was added`)
+    const who = `${f.name} (${f.employee_id.trim().toUpperCase()})`
+    setNotice(editing ? `${who} was updated${f.password ? ', including the password' : ''}` : `${who} was added`)
     setF(blank)
     setOpen(false)
     load()
@@ -319,12 +332,6 @@ function Employees() {
   async function toggle(p) {
     await supabase.from('profiles').update({ active: !p.active }).eq('id', p.id)
     load()
-  }
-  async function reset(p) {
-    const pw = prompt(`New password for ${p.name} (min 6 characters)`)
-    if (!pw) return
-    const r = await api({ action: 'reset', id: p.id, password: pw })
-    alert(r.error || 'Password updated')
   }
 
   return (
@@ -334,20 +341,20 @@ function Employees() {
           <Icon name="search" size={16} />
           <input
             type="search"
-            placeholder="Search by name, employee ID or position"
+            placeholder="Search by name, employee ID, department or position"
             aria-label="Search employees"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <button className="with-icon" onClick={openForm}><Icon name="plus" size={16} /> Add employee</button>
+        <button className="with-icon" onClick={openAdd}><Icon name="plus" size={16} /> Add employee</button>
       </div>
 
       {notice && <div className="notice"><Icon name="check" size={16} /> {notice}</div>}
 
       {open && (
-        <Modal title="Add employee" onClose={closeForm}>
-          <form onSubmit={add}>
+        <Modal title={editing ? `Edit employee: ${editing.name}` : 'Add employee'} onClose={closeForm}>
+          <form onSubmit={save}>
             <div className="form-grid">
               <div>
                 <label htmlFor="ne-id">Employee ID</label>
@@ -358,22 +365,39 @@ function Employees() {
                 <input id="ne-name" value={f.name} onChange={set('name')} required />
               </div>
               <div>
+                <label htmlFor="ne-dept">Department</label>
+                <input id="ne-dept" list="dept-list" placeholder="e.g. Development" value={f.department} onChange={set('department')} />
+                <datalist id="dept-list">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+              </div>
+              <div>
                 <label htmlFor="ne-des">Designation</label>
                 <input id="ne-des" value={f.designation} onChange={set('designation')} />
+              </div>
+              <div>
+                <label htmlFor="ne-dob">Date of birth</label>
+                <input id="ne-dob" type="date" max={today()} value={f.dob} onChange={set('dob')} />
+              </div>
+              <div>
+                <label htmlFor="ne-join">Joining date</label>
+                <input id="ne-join" type="date" value={f.joined_on} onChange={set('joined_on')} />
               </div>
               <div>
                 <label htmlFor="ne-phone">Phone</label>
                 <input id="ne-phone" type="tel" value={f.phone} onChange={set('phone')} />
               </div>
-              <div className="full">
-                <label htmlFor="ne-pw">Password</label>
-                <input id="ne-pw" placeholder="At least 6 characters" minLength={6} value={f.password} onChange={set('password')} required />
+              <div>
+                <label htmlFor="ne-pw">{editing ? 'New password' : 'Password'}</label>
+                <input id="ne-pw" minLength={6} value={f.password} onChange={set('password')} required={!editing}
+                  placeholder={editing ? 'Leave blank to keep current' : 'At least 6 characters'} autoComplete="new-password" />
               </div>
             </div>
+            {editing && f.employee_id.trim().toUpperCase() !== editing.employee_id && (
+              <p className="muted">Changing the Employee ID also changes the ID this employee logs in with.</p>
+            )}
             {msg && <p className="err">{msg}</p>}
             <div className="modal-actions">
               <button type="button" className="grey" onClick={closeForm} disabled={busy}>Cancel</button>
-              <button disabled={busy}>{busy ? 'Creating...' : 'Create employee'}</button>
+              <button disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Create employee'}</button>
             </div>
           </form>
         </Modal>
@@ -385,17 +409,18 @@ function Employees() {
           <span className="muted">{term ? `${shown.length} of ${list.length}` : `${list.length} total`}</span>
         </div>
         <table>
-          <thead><tr><th>ID</th><th>Name</th><th>Designation</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Phone</th><th>Date of birth</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {shown.length === 0 && (
-              <tr><td colSpan={6} className="empty">{term ? `No employees match "${q.trim()}".` : 'No employees yet. Use "Add employee" to create one.'}</td></tr>
+              <tr><td colSpan={8} className="empty">{term ? `No employees match "${q.trim()}".` : 'No employees yet. Use "Add employee" to create one.'}</td></tr>
             )}
             {shown.map((p) => (
               <tr key={p.id}>
-                <td>{p.employee_id}</td><td>{p.name}</td><td>{p.designation}</td><td>{p.phone}</td>
+                <td>{p.employee_id}</td><td>{p.name}</td><td>{p.department || '-'}</td><td>{p.designation || '-'}</td>
+                <td>{p.phone || '-'}</td><td>{fmtDate(p.dob)}</td>
                 <td><span className={'tag ' + (p.active ? 'ok' : 'bad')}>{p.active ? 'Active' : 'Disabled'}</span></td>
                 <td>
-                  <button className="sm grey" onClick={() => reset(p)}>Reset password</button>{' '}
+                  <button className="sm grey" onClick={() => openEdit(p)}>Edit</button>{' '}
                   <button className={'sm ' + (p.active ? 'red' : 'green')} onClick={() => toggle(p)}>{p.active ? 'Disable' : 'Enable'}</button>
                 </td>
               </tr>

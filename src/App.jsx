@@ -76,7 +76,7 @@ function Shell({ profile }) {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="logo-area"><div className="brand-logo"><img src="/logo-word.png" alt="Worq" /></div></div>
+        <div className="logo-area"><div className="brand-logo"><img src="/Logo-01.png" alt="Carter Finch" /></div></div>
         <div className="user-chip">
           <div className="who">
             <b>{profile.name}</b>

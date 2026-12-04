@@ -64,14 +64,14 @@ main { flex: 1; min-width: 0; padding: 24px 28px 40px; }
 .crumb { color: var(--ink-3); font-size: 13px; }
 .crumb b { color: var(--ink); font-weight: 600; }
 
-/* logo-word.png is 2172x724, but the word itself is only the area x 275-1896, y 204-549.
-   The box shows just that area (24px tall); the rest of the image is empty space.
-   If the image file is replaced, update these numbers. */
-.brand-logo { --s: calc(24px / 346); width: calc(1622 * var(--s)); height: 24px; overflow: hidden; }
+/* Logo-01.png is 3509x704, but the word itself is only the area x 179-3329, y 170-530 (3151x361).
+   The box shows just that area, 20px tall (about 175px wide, fits the 184px logo slot);
+   the rest of the image is empty space. If the image file is replaced, update these numbers. */
+.brand-logo { --s: calc(20px / 361); width: calc(3151 * var(--s)); height: 20px; overflow: hidden; }
 .brand-logo img {
   display: block; max-width: none;
-  width: calc(2172 * var(--s)); height: calc(724 * var(--s));
-  margin: calc(-204 * var(--s)) 0 0 calc(-275 * var(--s));
+  width: calc(3509 * var(--s)); height: calc(704 * var(--s));
+  margin: calc(-170 * var(--s)) 0 0 calc(-179 * var(--s));
 }
 .brand-mark {
   width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;

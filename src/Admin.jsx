@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass } from './supabase.js'
-import { Tabs, Selfie, ChangePassword, Icon, initials } from './Shared.jsx'
+import { Tabs, Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
 
 export default function Admin() {
   const [tab, setTab] = useState('dash')
@@ -263,7 +263,19 @@ function Employees() {
   const [list, setList] = useState([])
   const [f, setF] = useState(blank)
   const [msg, setMsg] = useState('')
+  const [notice, setNotice] = useState('')
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [q, setQ] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  const term = q.trim().toLowerCase()
+  const shown = term
+    ? list.filter((p) => [p.name, p.employee_id, p.designation].some((v) => (v || '').toLowerCase().includes(term)))
+    : list
+
+  function openForm() { setF(blank); setMsg(''); setNotice(''); setOpen(true) }
+  function closeForm() { if (!busy) setOpen(false) }
 
   const load = async () => {
     const { data } = await supabase.from('profiles').select('*').eq('role', 'employee').order('employee_id')
@@ -286,9 +298,15 @@ function Employees() {
   }
   async function add(e) {
     e.preventDefault()
+    setBusy(true)
+    setMsg('')
     const r = await api({ action: 'create', ...f })
-    setMsg(r.error || 'Employee created')
-    if (!r.error) { setF(blank); load() }
+    setBusy(false)
+    if (r.error) { setMsg(r.error); return }
+    setNotice(`${f.name} (${f.employee_id}) was added`)
+    setF(blank)
+    setOpen(false)
+    load()
   }
   async function toggle(p) {
     await supabase.from('profiles').update({ active: !p.active }).eq('id', p.id)
@@ -303,21 +321,68 @@ function Employees() {
 
   return (
     <>
-      <form className="card" onSubmit={add}>
-        <h3>Add employee</h3>
-        <input placeholder="Employee ID (e.g. EMP001)" value={f.employee_id} onChange={set('employee_id')} required />
-        <input placeholder="Full name" value={f.name} onChange={set('name')} required />
-        <input placeholder="Designation" value={f.designation} onChange={set('designation')} />
-        <input placeholder="Phone" value={f.phone} onChange={set('phone')} />
-        <input placeholder="Password (min 6 characters)" value={f.password} onChange={set('password')} required />
-        <button>Create employee</button>
-        <p>{msg}</p>
-      </form>
+      <div className="toolbar">
+        <div className="search">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            placeholder="Search by name, employee ID or position"
+            aria-label="Search employees"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <button className="with-icon" onClick={openForm}><Icon name="plus" size={16} /> Add employee</button>
+      </div>
+
+      {notice && <div className="notice"><Icon name="check" size={16} /> {notice}</div>}
+
+      {open && (
+        <Modal title="Add employee" onClose={closeForm}>
+          <form onSubmit={add}>
+            <div className="form-grid">
+              <div>
+                <label htmlFor="ne-id">Employee ID</label>
+                <input id="ne-id" placeholder="e.g. EMP001" value={f.employee_id} onChange={set('employee_id')} required autoFocus />
+              </div>
+              <div>
+                <label htmlFor="ne-name">Full name</label>
+                <input id="ne-name" value={f.name} onChange={set('name')} required />
+              </div>
+              <div>
+                <label htmlFor="ne-des">Designation</label>
+                <input id="ne-des" value={f.designation} onChange={set('designation')} />
+              </div>
+              <div>
+                <label htmlFor="ne-phone">Phone</label>
+                <input id="ne-phone" type="tel" value={f.phone} onChange={set('phone')} />
+              </div>
+              <div className="full">
+                <label htmlFor="ne-pw">Password</label>
+                <input id="ne-pw" placeholder="At least 6 characters" minLength={6} value={f.password} onChange={set('password')} required />
+              </div>
+            </div>
+            {msg && <p className="err">{msg}</p>}
+            <div className="modal-actions">
+              <button type="button" className="grey" onClick={closeForm} disabled={busy}>Cancel</button>
+              <button disabled={busy}>{busy ? 'Creating...' : 'Create employee'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       <div className="card scroll">
+        <div className="card-head">
+          <h3>Employees</h3>
+          <span className="muted">{term ? `${shown.length} of ${list.length}` : `${list.length} total`}</span>
+        </div>
         <table>
           <thead><tr><th>ID</th><th>Name</th><th>Designation</th><th>Phone</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            {list.map((p) => (
+            {shown.length === 0 && (
+              <tr><td colSpan={6} className="empty">{term ? `No employees match "${q.trim()}".` : 'No employees yet. Use "Add employee" to create one.'}</td></tr>
+            )}
+            {shown.map((p) => (
               <tr key={p.id}>
                 <td>{p.employee_id}</td><td>{p.name}</td><td>{p.designation}</td><td>{p.phone}</td>
                 <td><span className={'tag ' + (p.active ? 'ok' : 'bad')}>{p.active ? 'Active' : 'Disabled'}</span></td>

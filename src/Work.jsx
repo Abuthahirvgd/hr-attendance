@@ -15,7 +15,7 @@ const fmtStamp = (t) => (t ? new Date(t).toLocaleString('en-IN', { timeZone: 'As
 export const isOverdue = (t) => !!t.due_date && t.status !== 'completed' && t.due_date < today()
 
 const StatusTag = ({ s }) => <span className={'tag ' + STATUS[s][1]}>{STATUS[s][0]}</span>
-const PriorityTag = ({ p }) => <span className={'tag ' + PRIORITY[p][1]}>{PRIORITY[p][0]} priority</span>
+const PriorityTag = ({ p }) => <span className={'tag ' + PRIORITY[p][1]} title="Priority">{PRIORITY[p][0]}</span>
 const Due = ({ t }) => (
   isOverdue(t) ? <span className="overdue">{fmtDay(t.due_date)} · Overdue</span> : <span>{fmtDay(t.due_date)}</span>
 )
@@ -194,7 +194,7 @@ export function AdminWork() {
         </div>
         {msg && !open && <p className="err">{msg}</p>}
         <div className="scroll">
-          <table>
+          <table className="compact">
             <thead><tr><th>Task</th><th>Employee</th><th>Priority</th><th>Due</th><th>Status</th><th>Latest update</th><th></th></tr></thead>
             <tbody>
               {shown.length === 0 && (
@@ -207,15 +207,18 @@ export function AdminWork() {
                     <td className="wrap"><b>{t.title}</b>{t.description && <small>{t.description}</small>}</td>
                     <td>{p ? <>{p.name}<div className="muted">{p.employee_id}</div></> : '-'}</td>
                     <td><PriorityTag p={t.priority} /></td>
-                    <td><Due t={t} /></td>
-                    <td><StatusTag s={t.status} /></td>
-                    <td className="wrap">
-                      {t.note ? <span>“{t.note}”</span> : <span className="muted">No note</span>}
-                      <small>{fmtStamp(t.updated_at)}</small>
-                    </td>
                     <td>
-                      <button className="sm grey" onClick={() => openEdit(t)}>Edit</button>{' '}
-                      <button className="sm red" onClick={() => remove(t)}>Delete</button>
+                      {fmtDay(t.due_date)}
+                      {isOverdue(t) && <div className="overdue small">Overdue</div>}
+                    </td>
+                    <td><StatusTag s={t.status} /></td>
+                    <td>
+                      {new Date(t.updated_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}
+                      <div className="muted">{new Date(t.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</div>
+                    </td>
+                    <td className="row-actions">
+                      <button className="icon-btn" title="Edit" aria-label={`Edit ${t.title}`} onClick={() => openEdit(t)}><Icon name="edit" size={16} /></button>
+                      <button className="icon-btn danger" title="Delete" aria-label={`Delete ${t.title}`} onClick={() => remove(t)}><Icon name="trash" size={16} /></button>
                     </td>
                   </tr>
                 )

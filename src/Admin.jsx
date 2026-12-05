@@ -506,11 +506,13 @@ function Leaves() {
 
               <div className="leave-body">
                 <div className="leave-when">
-                  <span className="tag">{l.type}</span>
                   <b>{fmtDate(l.from_date)}{l.to_date !== l.from_date && <> – {fmtDate(l.to_date)}</>}</b>
                   <span className="muted">{days} day{days > 1 ? 's' : ''}</span>
                 </div>
-                {l.reason && <p className="leave-reason">{l.reason}</p>}
+                <div className="leave-reason">
+                  <span className="tag">{l.type}</span>
+                  {l.reason && <span>{l.reason}</span>}
+                </div>
                 <div className="muted">Requested {new Date(l.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 {l.status === 'rejected' && l.rejection_reason && (
                   <p className="leave-note"><b>Rejection note:</b> {l.rejection_reason}</p>

@@ -289,7 +289,8 @@ td.wrap small {
 .leave-who b { font-size: 14px; }
 .leave-body { min-width: 0; }
 .leave-when { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.leave-reason { margin: 6px 0 4px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.leave-reason { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 4px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.leave-reason .tag { flex: none; }
 .leave-note { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--bad-soft); color: var(--bad-ink); font-size: 13px; }
 .leave-actions { display: flex; gap: 8px; justify-content: flex-end; }
 button.danger-text { color: var(--bad); }

@@ -424,7 +424,7 @@ function Employees() {
                 <td><span className={'tag ' + (p.active ? 'ok' : 'bad')}>{p.active ? 'Active' : 'Disabled'}</span></td>
                 <td>
                   <button className="sm grey" onClick={() => openEdit(p)}>Edit</button>{' '}
-                  <button className={'sm ' + (p.active ? 'red' : 'green')} onClick={() => toggle(p)}>{p.active ? 'Disable' : 'Enable'}</button>
+                  <button className={'sm ' + (p.active ? 'grey danger-text' : 'green')} onClick={() => toggle(p)}>{p.active ? 'Disable' : 'Enable'}</button>
                 </td>
               </tr>
             ))}

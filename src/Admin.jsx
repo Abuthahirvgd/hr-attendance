@@ -435,89 +435,128 @@ function Employees() {
   )
 }
 
+const LEAVE_STATUS = { pending: ['Pending', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] }
+const leaveDays = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1
+
 function Leaves() {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
   const [flt, setFlt] = useState('pending')
-  const [rejecting, setRejecting] = useState(null)
+  const [rejecting, setRejecting] = useState(null) // the request being rejected (opens the reason dialog)
   const [rejectReason, setRejectReason] = useState('')
+  const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+
   const load = async () => {
-    let q = supabase.from('leave_requests').select('*, profiles(employee_id,name)').order('created_at', { ascending: false })
-    if (flt !== 'all') q = q.eq('status', flt)
-    const { data } = await q
+    const { data, error } = await supabase.from('leave_requests')
+      .select('*, profiles(employee_id,name,designation)').order('created_at', { ascending: false })
+    if (error) setMsg(error.message)
     setList(data || [])
   }
-  useEffect(() => { load() }, [flt])
-  async function decide(id, status, reason = null) {
+  useEffect(() => { load() }, [])
+
+  async function decide(l, status, reason = null) {
+    setBusy(true)
     const { error } = await supabase.from('leave_requests').update({
       status,
       reviewed_at: new Date().toISOString(),
       rejection_reason: status === 'rejected' ? reason : null,
-    }).eq('id', id)
+    }).eq('id', l.id)
+    setBusy(false)
     if (error) { setMsg(error.message); return }
     setMsg('')
     setRejecting(null)
     setRejectReason('')
     load()
   }
+
+  if (!list) return <div className="skeleton" style={{ height: 200 }} />
+  const count = (s) => (s === 'all' ? list.length : list.filter((l) => l.status === s).length)
+  const shown = flt === 'all' ? list : list.filter((l) => l.status === flt)
+
   return (
-    <div className="card">
-      <select value={flt} onChange={(e) => setFlt(e.target.value)}>
-        <option value="pending">Waiting for decision</option>
-        <option value="approved">Approved</option>
-        <option value="rejected">Rejected</option>
-        <option value="all">All</option>
-      </select>
-      {msg && <p className="err">{msg}</p>}
-      {list.length === 0 && <p>No leave requests here.</p>}
-      <div className="scroll">
-        <table>
-          <tbody>
-            {list.map((l) => (
-              <tr key={l.id}>
-                <td>{l.profiles?.employee_id} {l.profiles?.name}</td>
-                <td>{l.from_date} to {l.to_date}</td>
-                <td>{l.type}</td>
-                <td style={{ whiteSpace: 'normal' }}>{l.reason}</td>
-                <td>
-                  {l.status === 'pending' ? (
-                    rejecting === l.id ? (
-                      <form onSubmit={(e) => {
-                        e.preventDefault()
-                        const reason = rejectReason.trim()
-                        if (!reason) { setMsg('Enter a reason for rejecting this request'); return }
-                        decide(l.id, 'rejected', reason)
-                      }}>
-                        <label htmlFor={`rejection-${l.id}`}>Reason for rejection</label>
-                        <textarea
-                          id={`rejection-${l.id}`}
-                          rows="2"
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          required
-                        />
-                        <button className="sm red">Confirm rejection</button>{' '}
-                        <button className="sm grey" type="button" onClick={() => { setRejecting(null); setRejectReason(''); setMsg('') }}>Cancel</button>
-                      </form>
-                    ) : (
-                      <>
-                        <button className="sm green" onClick={() => decide(l.id, 'approved')}>Approve</button>{' '}
-                        <button className="sm red" onClick={() => { setRejecting(l.id); setRejectReason(''); setMsg('') }}>Reject</button>
-                      </>
-                    )
-                  ) : (
-                    <>
-                      <span className={'tag ' + (l.status === 'approved' ? 'ok' : 'bad')}>{l.status}</span>
-                      {l.status === 'rejected' && l.rejection_reason && <p><b>Rejection note:</b> {l.rejection_reason}</p>}
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <>
+      <div className="seg" role="group" aria-label="Show">
+        {[['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => (
+          <button key={k} className={flt === k ? 'on' : ''} aria-pressed={flt === k} onClick={() => setFlt(k)}>
+            {l} <span className="count">{count(k)}</span>
+          </button>
+        ))}
       </div>
-    </div>
+
+      {msg && !rejecting && <p className="err">{msg}</p>}
+
+      {shown.length === 0 && (
+        <div className="card empty">
+          {flt === 'pending' ? 'All caught up — no leave requests waiting for a decision.' : 'No leave requests here.'}
+        </div>
+      )}
+
+      <div className="leave-list">
+        {shown.map((l) => {
+          const days = leaveDays(l.from_date, l.to_date)
+          return (
+            <div key={l.id} className="leave">
+              <div className="leave-who">
+                <div className="avatar">{initials(l.profiles?.name)}</div>
+                <div>
+                  <b>{l.profiles?.name || 'Unknown'}</b>
+                  <div className="muted">{l.profiles?.employee_id}{l.profiles?.designation ? ` · ${l.profiles.designation}` : ''}</div>
+                </div>
+              </div>
+
+              <div className="leave-body">
+                <div className="leave-when">
+                  <span className="tag">{l.type}</span>
+                  <b>{fmtDate(l.from_date)}{l.to_date !== l.from_date && <> – {fmtDate(l.to_date)}</>}</b>
+                  <span className="muted">{days} day{days > 1 ? 's' : ''}</span>
+                </div>
+                {l.reason && <p className="leave-reason">{l.reason}</p>}
+                <div className="muted">Requested {new Date(l.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })}</div>
+                {l.status === 'rejected' && l.rejection_reason && (
+                  <p className="leave-note"><b>Rejection note:</b> {l.rejection_reason}</p>
+                )}
+              </div>
+
+              <div className="leave-actions">
+                {l.status === 'pending' ? (
+                  <>
+                    <button className="sm green" disabled={busy} onClick={() => decide(l, 'approved')}>Approve</button>
+                    <button className="sm grey danger-text" disabled={busy}
+                      onClick={() => { setRejecting(l); setRejectReason(''); setMsg('') }}>Reject</button>
+                  </>
+                ) : (
+                  <span className={'tag ' + LEAVE_STATUS[l.status][1]}>{LEAVE_STATUS[l.status][0]}</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {rejecting && (
+        <Modal title={`Reject leave: ${rejecting.profiles?.name || ''}`} onClose={() => !busy && setRejecting(null)}>
+          <form onSubmit={(e) => {
+            e.preventDefault()
+            const reason = rejectReason.trim()
+            if (!reason) { setMsg('Enter a reason for rejecting this request'); return }
+            decide(rejecting, 'rejected', reason)
+          }}>
+            <p className="muted" style={{ marginTop: 0 }}>
+              {rejecting.type} leave · {fmtDate(rejecting.from_date)}
+              {rejecting.to_date !== rejecting.from_date && <> – {fmtDate(rejecting.to_date)}</>}
+            </p>
+            <label htmlFor="rejection-reason">Reason for rejection</label>
+            <textarea id="rejection-reason" rows="3" autoFocus value={rejectReason}
+              placeholder="The employee will see this note" onChange={(e) => setRejectReason(e.target.value)} required />
+            {msg && <p className="err">{msg}</p>}
+            <div className="modal-actions">
+              <button type="button" className="grey" disabled={busy} onClick={() => setRejecting(null)}>Cancel</button>
+              <button className="red" disabled={busy}>{busy ? 'Saving...' : 'Reject request'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
   )
 }
 

@@ -273,6 +273,32 @@ td.wrap small {
 .seg button { background: transparent; color: var(--ink-2); padding: 6px 14px; font-weight: 500; }
 .seg button:hover { background: var(--paper); }
 .seg button.on { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+.seg .count {
+  display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px;
+  background: var(--paper); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center;
+}
+.seg button.on .count { background: #fff; color: var(--brand-ink); }
+
+/* ---------- Leave requests (admin) ---------- */
+.leave-list { display: grid; gap: 12px; }
+.leave {
+  display: grid; grid-template-columns: 220px 1fr auto; gap: 16px 24px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; box-shadow: var(--shadow);
+}
+.leave-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.leave-who b { font-size: 14px; }
+.leave-body { min-width: 0; }
+.leave-when { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.leave-reason { margin: 6px 0 4px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.leave-note { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--bad-soft); color: var(--bad-ink); font-size: 13px; }
+.leave-actions { display: flex; gap: 8px; justify-content: flex-end; }
+button.danger-text { color: var(--bad); }
+button.danger-text:hover { background: var(--bad-soft); border-color: #f3c4c4; }
+@media (max-width: 760px) {
+  .leave { grid-template-columns: 1fr; gap: 12px; }
+  .leave-actions { justify-content: flex-start; }
+}
+
 .task-list { display: grid; gap: 12px; }
 .task { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
 .task.late { border-left: 3px solid var(--bad); }

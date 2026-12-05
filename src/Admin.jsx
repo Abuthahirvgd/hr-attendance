@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
+import { AdminWork } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
 export const ADMIN_TABS = [
@@ -8,6 +9,7 @@ export const ADMIN_TABS = [
   ['att', 'Attendance', 'check', 'General'],
   ['cal', 'Calendar', 'calendar', 'General'],
   ['emp', 'Employees', 'users', 'Management'],
+  ['work', 'Work', 'clipboard', 'Management'],
   ['leave', 'Leaves', 'plane', 'Management'],
   ['me', 'Account', 'lock', 'Settings'],
 ]
@@ -18,6 +20,7 @@ export default function Admin({ tab, setTab }) {
       {tab === 'dash' && <Dash go={setTab} />}
       {tab === 'att' && <Attendance />}
       {tab === 'emp' && <Employees />}
+      {tab === 'work' && <AdminWork />}
       {tab === 'leave' && <Leaves />}
       {tab === 'cal' && <Calendar />}
       {tab === 'me' && <ChangePassword />}

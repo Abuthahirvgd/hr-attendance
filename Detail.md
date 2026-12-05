@@ -62,6 +62,7 @@ Download from https://code.visualstudio.com. It makes editing files easier. Note
    - If this is an existing project, also run the SQL in `supabase/migrations/20261201_add_leave_rejection_reason.sql` in the SQL Editor. This adds the column used to save admin rejection notes.
    - Existing project: also run `supabase/migrations/20261204_add_employee_dob_department.sql`. This adds the employee Date of birth and Department fields.
    - Existing project: also run `supabase/migrations/20261204_grant_profiles.sql`. This fixes "permission denied for table profiles" when adding or editing an employee.
+   - Existing project: also run `supabase/migrations/20261205_add_tasks.sql`. This adds the Work allocation module (tasks).
 
 ### 2.3 Turn off public sign-up (important for security)
 Only the admin should create accounts.

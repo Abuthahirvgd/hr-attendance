@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
 import { ChangePassword } from './Shared.jsx'
+import { MyWork } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
 export const EMPLOYEE_TABS = [
   ['today', 'Today', 'sun', 'General'],
+  ['work', 'My work', 'clipboard', 'General'],
   ['history', 'History', 'clock', 'General'],
   ['cal', 'Calendar', 'calendar', 'General'],
   ['leave', 'Leave', 'plane', 'Requests'],
@@ -15,6 +17,7 @@ export default function Employee({ me, tab }) {
   return (
     <>
       {tab === 'today' && <Today me={me} />}
+      {tab === 'work' && <MyWork me={me} />}
       {tab === 'history' && <History me={me} />}
       {tab === 'leave' && <Leave me={me} />}
       {tab === 'cal' && <Calendar />}

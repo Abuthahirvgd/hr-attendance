@@ -261,6 +261,18 @@ tbody tr:hover { background: #fafbfc; }
 .tag.bad { background: var(--bad-soft); color: var(--bad-ink); }
 .tag.warn { background: var(--warn-soft); color: var(--warn-ink); }
 .tag.info { background: var(--info-soft); color: var(--info); }
+.tag.manual { margin-left: 6px; background: #f1ecfb; color: #5b3fa8; font-size: 11px; padding: 2px 6px; cursor: help; }
+
+/* Reason shortcuts in the admin attendance pop-up */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+button.chip {
+  padding: 5px 10px; font-size: 12px; font-weight: 500; border-radius: 999px;
+  background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-2);
+}
+button.chip:hover { background: var(--paper); }
+button.chip.on { background: var(--brand-soft); color: var(--brand-ink); border-color: var(--brand); }
+.edit-log { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.edit-log b { white-space: normal; }
 td.wrap { white-space: normal; min-width: 180px; }
 td.row-actions { width: 1%; text-align: right; }
 table.compact th, table.compact td { padding: 10px 10px; }

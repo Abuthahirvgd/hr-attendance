@@ -69,6 +69,17 @@ export function Tile({ tone, icon, value, label, sub, onClick }) {
     : <div className={`tile ${tone}`}>{body}</div>
 }
 
+// Small "Manual" tag shown next to a check-in / check-out time entered by the admin.
+// which = 'check_in' | 'check_out'
+export function ManualTag({ at, which }) {
+  if (!at?.[`${which}_by_admin`]) return null
+  const when = at.edited_at
+    ? new Date(at.edited_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const tip = `Entered by admin${when ? ` on ${when}` : ''}${at.edit_reason ? ` — ${at.edit_reason}` : ''}`
+  return <span className="tag manual" title={tip} aria-label={tip}>Manual</span>
+}
+
 // Sidebar menu. tabs = [[key, label, icon, group], ...]
 // A group heading is shown before the first item of each group.
 export const Tabs = ({ tabs, tab, setTab }) => (

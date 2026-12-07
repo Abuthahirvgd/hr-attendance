@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
-import { Selfie, ChangePassword, Icon, Modal, Tile, initials } from './Shared.jsx'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials } from './Shared.jsx'
 import { AdminWork } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -212,44 +212,204 @@ function Dash({ go }) {
 const fmtDay = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 const fmtRange = (a, b) => (!b || a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`)
 
+// Attendance filters: [key, label, test]
+const ATT_FILTERS = [
+  ['all', 'All', () => true],
+  ['missing-out', 'No check-out', (r) => !!r.at && !r.at.check_out],
+  ['not-marked', 'Not checked in', (r) => !r.at && (r.st === 'Not marked' || r.st === 'Absent')],
+  ['manual', 'Entered by admin', (r) => !!(r.at?.check_in_by_admin || r.at?.check_out_by_admin)],
+]
+
 function Attendance() {
   const [d, setD] = useState(today())
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(null)
+  const [off, setOff] = useState(null)
+  const [filter, setFilter] = useState('all')
+  const [q, setQ] = useState('')
+  const [editing, setEditing] = useState(null) // the row being edited
+  const [notice, setNotice] = useState('')
+
+  async function load() {
+    const [e, a, l, c] = await Promise.all([
+      supabase.from('profiles').select('*').eq('role', 'employee').eq('active', true).order('employee_id'),
+      supabase.from('attendance').select('*').eq('date', d),
+      supabase.from('leave_requests').select('*').eq('status', 'approved').lte('from_date', d).gte('to_date', d),
+      supabase.from('calendar_days').select('*').eq('date', d),
+    ])
+    const cal = asMap(c.data)
+    setOff(isOff(d, cal))
+    setRows((e.data || []).map((p) => {
+      const at = (a.data || []).find((x) => x.user_id === p.id)
+      return { p, at, st: statusOf(d, at, (l.data || []).filter((x) => x.user_id === p.id), cal) }
+    }))
+  }
+  useEffect(() => { setRows(null); setNotice(''); load() }, [d])
+
+  const term = q.trim().toLowerCase()
+  const test = ATT_FILTERS.find(([k]) => k === filter)[2]
+  const shown = (rows || []).filter((r) => test(r) && (!term || [r.p.name, r.p.employee_id].some((v) => (v || '').toLowerCase().includes(term))))
+
+  return (
+    <>
+      <div className="toolbar">
+        <input type="date" aria-label="Date" value={d} max={today()} onChange={(e) => e.target.value && setD(e.target.value)} style={{ width: 'auto', margin: 0 }} />
+        <div className="search">
+          <Icon name="search" size={16} />
+          <input type="search" placeholder="Search by name or employee ID" aria-label="Search employees" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      </div>
+
+      {off && <div className="banner"><Icon name="sun" /> {fmtDate(d)} is a day off: <b>{off}</b></div>}
+      {notice && <div className="notice"><Icon name="check" size={16} /> {notice}</div>}
+
+      <div className="seg" role="group" aria-label="Show">
+        {ATT_FILTERS.map(([k, l, f]) => (
+          <button key={k} className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+            {l}<span className="count">{(rows || []).filter(f).length}</span>
+          </button>
+        ))}
+      </div>
+
+      {editing && (
+        <AttendanceEditor row={editing} date={d} onClose={() => setEditing(null)}
+          onSaved={() => { setNotice(`Attendance for ${editing.p.name} on ${fmtDate(d)} was saved`); setEditing(null); load() }} />
+      )}
+
+      <div className="card scroll">
+        {!rows ? <div className="skeleton" style={{ height: 200 }} /> : (
+          <table>
+            <thead><tr><th>ID</th><th>Name</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Selfie</th><th></th></tr></thead>
+            <tbody>
+              {shown.length === 0 && <tr><td colSpan={8} className="empty">No employees match.</td></tr>}
+              {shown.map((r) => {
+                const { p, at, st } = r
+                return (
+                  <tr key={p.id}>
+                    <td>{p.employee_id}</td><td>{p.name}</td>
+                    <td><span className={st === 'Working' ? 'tag info' : tagClass(st)}>{st || '-'}</span></td>
+                    <td>{fmtTime(at?.check_in)} <ManualTag at={at} which="check_in" /></td>
+                    <td>{fmtTime(at?.check_out)} <ManualTag at={at} which="check_out" /></td>
+                    <td>{fmtHours(workedHours(at))}</td>
+                    <td><Selfie path={at?.selfie_path} /></td>
+                    <td className="row-actions">
+                      <button className="grey sm with-icon" onClick={() => setEditing(r)}>
+                        <Icon name={at ? 'edit' : 'plus'} size={14} /> {at ? 'Edit time' : 'Add time'}
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  )
+}
+
+const REASONS = ['Forgot to check in', 'Forgot to check out', 'Camera or app problem', 'Field or client visit', 'Time correction']
+
+// Pop-up where the admin enters or corrects one employee's times for one day.
+function AttendanceEditor({ row, date, onClose, onSaved }) {
+  const { p, at } = row
+  const [inT, setInT] = useState(toTimeInput(at?.check_in))
+  const [outT, setOutT] = useState(toTimeInput(at?.check_out))
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [log, setLog] = useState(null)
+
+  // Change history for this employee and day, with the admin's name.
   useEffect(() => {
     (async () => {
-      const [e, a, l, c] = await Promise.all([
-        supabase.from('profiles').select('*').eq('role', 'employee').eq('active', true).order('employee_id'),
-        supabase.from('attendance').select('*').eq('date', d),
-        supabase.from('leave_requests').select('*').eq('status', 'approved'),
-        supabase.from('calendar_days').select('*').eq('date', d),
-      ])
-      const cal = asMap(c.data)
-      setRows((e.data || []).map((p) => {
-        const at = (a.data || []).find((x) => x.user_id === p.id)
-        return { p, at, st: statusOf(d, at, (l.data || []).filter((x) => x.user_id === p.id), cal) }
-      }))
+      const { data } = await supabase.from('attendance_edits').select('*').eq('user_id', p.id).eq('date', date).order('edited_at', { ascending: false })
+      const ids = [...new Set((data || []).map((x) => x.edited_by).filter(Boolean))]
+      const names = ids.length ? (await supabase.from('profiles').select('id,name').in('id', ids)).data || [] : []
+      const byId = Object.fromEntries(names.map((x) => [x.id, x.name]))
+      setLog((data || []).map((x) => ({ ...x, editor: byId[x.edited_by] || 'Admin' })))
     })()
-  }, [d])
+  }, [])
+
+  // The time box holds only minutes; if a time was not changed, send the saved one (with its seconds)
+  // so an untouched selfie time is not rewritten or marked as manual.
+  const inSame = !!at && inT === toTimeInput(at.check_in)
+  const outSame = !!at && outT === toTimeInput(at.check_out)
+  const inIso = inSame ? at.check_in : fromTimeInput(date, inT)
+  const outIso = outSame ? at.check_out : fromTimeInput(date, outT)
+  const preview = inIso && outIso && new Date(outIso) > new Date(inIso) ? workedHours({ check_in: inIso, check_out: outIso }) : null
+  const removingOut = at?.check_out && !outT
+  const unchanged = inSame && outSame
+
+  async function save(e) {
+    e.preventDefault()
+    setErr('')
+    if (!inT) return setErr('Enter the check-in time')
+    if (outT && outT <= inT) return setErr('Check-out must be after check-in')
+    if (!reason.trim()) return setErr('Enter a reason for the change')
+    setBusy(true)
+    const { error } = await supabase.rpc('admin_set_attendance', { p_user: p.id, p_date: date, p_in: inIso, p_out: outIso, p_reason: reason.trim() })
+    setBusy(false)
+    if (error) setErr(error.message)
+    else onSaved()
+  }
+
   return (
-    <div className="card">
-      <input type="date" value={d} onChange={(e) => setD(e.target.value)} />
-      <div className="scroll">
-        <table>
-          <thead><tr><th>ID</th><th>Name</th><th>Status</th><th>In</th><th>Out</th><th>Hours</th><th>Selfie</th></tr></thead>
-          <tbody>
-            {rows.map(({ p, at, st }) => (
-              <tr key={p.id}>
-                <td>{p.employee_id}</td><td>{p.name}</td>
-                <td><span className={tagClass(st)}>{st || '-'}</span></td>
-                <td>{fmtTime(at?.check_in)}</td><td>{fmtTime(at?.check_out)}</td>
-                <td>{fmtHours(workedHours(at))}</td>
-                <td><Selfie path={at?.selfie_path} /></td>
-              </tr>
+    <Modal title={`${at ? 'Edit' : 'Add'} attendance: ${p.name}`} onClose={onClose}>
+      <form onSubmit={save}>
+        <p className="muted" style={{ marginTop: 0 }}>
+          {p.employee_id} · {fmtDate(date)}{at?.selfie_path ? ' · checked in with selfie' : at ? '' : ' · no check-in recorded'}
+        </p>
+        <div className="form-grid">
+          <div>
+            <label htmlFor="ae-in">Check-in time</label>
+            <input id="ae-in" type="time" value={inT} onChange={(e) => setInT(e.target.value)} required autoFocus />
+          </div>
+          <div>
+            <label htmlFor="ae-out">Check-out time</label>
+            <input id="ae-out" type="time" value={outT} onChange={(e) => setOutT(e.target.value)} />
+          </div>
+        </div>
+        <p className="muted" style={{ marginTop: -4 }}>
+          {preview != null
+            ? <>Worked: <b>{fmtHours(preview)}</b> ({FULL_DAY_HOURS}h is a full day, {HALF_DAY_HOURS}h a half day)</>
+            : 'Leave check-out empty if the employee is still working.'}
+        </p>
+        {removingOut && <p className="err">The saved check-out time will be removed.</p>}
+
+        <label htmlFor="ae-reason">Reason</label>
+        <div className="chips">
+          {REASONS.map((r) => (
+            <button type="button" key={r} className={'chip' + (reason === r ? ' on' : '')} onClick={() => setReason(r)}>{r}</button>
+          ))}
+        </div>
+        <textarea id="ae-reason" rows={2} placeholder="Why are you entering this time?" value={reason} onChange={(e) => setReason(e.target.value)} required />
+        <p className="muted" style={{ marginTop: -6 }}>The times are marked as entered by admin. The employee can see the reason.</p>
+
+        {err && <p className="err">{err}</p>}
+        <div className="modal-actions">
+          <button type="button" className="grey" onClick={onClose} disabled={busy}>Cancel</button>
+          <button disabled={busy || unchanged}>{busy ? 'Saving...' : 'Save'}</button>
+        </div>
+      </form>
+
+      {log?.length > 0 && (
+        <div className="edit-log">
+          <h3>Change history</h3>
+          <ul className="list">
+            {log.map((x) => (
+              <li key={x.id}>
+                <div className="grow">
+                  <b>
+                    {x.old_check_in ? `${fmtTime(x.old_check_in)} – ${fmtTime(x.old_check_out)}` : 'No record'} → {fmtTime(x.new_check_in)} – {fmtTime(x.new_check_out)}
+                  </b>
+                  <small>{x.reason} · {x.editor}, {new Date(x.edited_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>
+                </div>
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </ul>
+        </div>
+      )}
+    </Modal>
   )
 }
 

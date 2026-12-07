@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { ChangePassword, Icon, Tile } from './Shared.jsx'
+import { ChangePassword, Icon, ManualTag, Tile } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -239,8 +239,8 @@ function Today({ me, go }) {
           {rec ? (
             <>
               <div className="legend" style={{ marginTop: 0 }}>
-                <div><div className="k">Check in</div><div className="v">{fmtTime(rec.check_in)}</div></div>
-                <div><div className="k">Check out</div><div className="v">{fmtTime(rec.check_out)}</div></div>
+                <div><div className="k">Check in <ManualTag at={rec} which="check_in" /></div><div className="v">{fmtTime(rec.check_in)}</div></div>
+                <div><div className="k">Check out <ManualTag at={rec} which="check_out" /></div><div className="v">{fmtTime(rec.check_out)}</div></div>
                 <div><div className="k">Worked</div><div className="v">{fmtHours(hours)}</div></div>
               </div>
               <div className="progress-head">
@@ -397,8 +397,8 @@ function History({ me }) {
               <tr key={r.d}>
                 <td>{r.d.slice(8)}/{r.d.slice(5, 7)}</td>
                 <td><span className={tagClass(r.st)}>{r.st || '-'}</span></td>
-                <td>{fmtTime(r.at?.check_in)}</td>
-                <td>{fmtTime(r.at?.check_out)}</td>
+                <td>{fmtTime(r.at?.check_in)} <ManualTag at={r.at} which="check_in" /></td>
+                <td>{fmtTime(r.at?.check_out)} <ManualTag at={r.at} which="check_out" /></td>
                 <td>{fmtHours(workedHours(r.at))}</td>
               </tr>
             ))}

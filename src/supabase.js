@@ -68,3 +68,8 @@ export const tagClass = (s) =>
   'tag ' + (s === 'Present' ? 'ok'
     : s === 'Absent' || s === 'No check-out' ? 'bad'
     : s === 'Leave' || s === 'Not marked' || s === 'Half day' ? 'warn' : '')
+
+// For <input type="time">: timestamp -> 'HH:MM' in India time, and back.
+export const toTimeInput = (t) =>
+  t ? new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''
+export const fromTimeInput = (date, hhmm) => (hhmm ? new Date(`${date}T${hhmm}:00+05:30`).toISOString() : null)

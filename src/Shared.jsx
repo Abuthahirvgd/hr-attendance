@@ -51,6 +51,24 @@ export const Icon = ({ name, size = 18 }) => (
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
 )
 
+// Stat tile: number, label and optional sub line on the left, icon on the right.
+// With onClick it becomes a button.
+export function Tile({ tone, icon, value, label, sub, onClick }) {
+  const body = (
+    <>
+      <div>
+        <b>{value}</b>
+        <div className="lbl">{label}</div>
+        {sub && <div className="sub">{sub}</div>}
+      </div>
+      <div className="ico"><Icon name={icon} size={22} /></div>
+    </>
+  )
+  return onClick
+    ? <button className={`tile ${tone}`} onClick={onClick}>{body}</button>
+    : <div className={`tile ${tone}`}>{body}</div>
+}
+
 // Sidebar menu. tabs = [[key, label, icon, group], ...]
 // A group heading is shown before the first item of each group.
 export const Tabs = ({ tabs, tab, setTab }) => (

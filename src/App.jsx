@@ -93,7 +93,7 @@ function Shell({ profile }) {
             <h1 className="page-title">{title}</h1>
             <div className="crumb">{admin ? 'Admin' : 'Employee'} / <b>{title}</b></div>
           </div>
-          {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} />}
+          {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} setTab={go} />}
         </main>
       </div>
     </div>

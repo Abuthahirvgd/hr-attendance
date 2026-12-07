@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours } from './supabase.js'
-import { Selfie, ChangePassword, Icon, Modal, initials } from './Shared.jsx'
+import { Selfie, ChangePassword, Icon, Modal, Tile, initials } from './Shared.jsx'
 import { AdminWork } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -211,22 +211,6 @@ function Dash({ go }) {
 
 const fmtDay = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 const fmtRange = (a, b) => (!b || a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`)
-
-function Tile({ tone, icon, value, label, sub, onClick }) {
-  const body = (
-    <>
-      <div>
-        <b>{value}</b>
-        <div className="lbl">{label}</div>
-        {sub && <div className="sub">{sub}</div>}
-      </div>
-      <div className="ico"><Icon name={icon} size={22} /></div>
-    </>
-  )
-  return onClick
-    ? <button className={`tile ${tone}`} onClick={onClick}>{body}</button>
-    : <div className={`tile ${tone}`}>{body}</div>
-}
 
 function Attendance() {
   const [d, setD] = useState(today())

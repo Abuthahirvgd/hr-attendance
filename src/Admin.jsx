@@ -307,6 +307,13 @@ function Attendance() {
   )
 }
 
+// '18:30' -> '6:30 PM', so the admin sees AM/PM clearly whatever the time box shows.
+const fmt12 = (hhmm) => {
+  if (!hhmm) return ''
+  const h = +hhmm.slice(0, 2)
+  return `${h % 12 || 12}:${hhmm.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`
+}
+
 const REASONS = ['Forgot to check in', 'Forgot to check out', 'Camera or app problem', 'Field or client visit', 'Time correction']
 
 // Pop-up where the admin enters or corrects one employee's times for one day.
@@ -336,15 +343,21 @@ function AttendanceEditor({ row, date, onClose, onSaved }) {
   const outSame = !!at && outT === toTimeInput(at.check_out)
   const inIso = inSame ? at.check_in : fromTimeInput(date, inT)
   const outIso = outSame ? at.check_out : fromTimeInput(date, outT)
-  const preview = inIso && outIso && new Date(outIso) > new Date(inIso) ? workedHours({ check_in: inIso, check_out: outIso }) : null
+  const outBeforeIn = !!(inIso && outIso) && new Date(outIso) <= new Date(inIso)
+  const preview = inIso && outIso && !outBeforeIn ? workedHours({ check_in: inIso, check_out: outIso }) : null
   const removingOut = at?.check_out && !outT
   const unchanged = inSame && outSame
+  // Common slip on 12-hour pickers: 6:30 typed as AM when it meant PM. Offer the PM time if that fixes it.
+  const pmFix = outBeforeIn && +outT.slice(0, 2) < 12 ? `${String(+outT.slice(0, 2) + 12).padStart(2, '0')}${outT.slice(2)}` : null
+  const pmFixOk = pmFix && fromTimeInput(date, pmFix) > fromTimeInput(date, inT)
+
+  const change = (setter) => (e) => { setter(e.target.value); setErr('') }
 
   async function save(e) {
     e.preventDefault()
     setErr('')
     if (!inT) return setErr('Enter the check-in time')
-    if (outT && outT <= inT) return setErr('Check-out must be after check-in')
+    if (outBeforeIn) return setErr(`Check-out (${fmt12(outT)}) must be after check-in (${fmt12(inT)}).`)
     if (!reason.trim()) return setErr('Enter a reason for the change')
     setBusy(true)
     const { error } = await supabase.rpc('admin_set_attendance', { p_user: p.id, p_date: date, p_in: inIso, p_out: outIso, p_reason: reason.trim() })
@@ -362,18 +375,25 @@ function AttendanceEditor({ row, date, onClose, onSaved }) {
         <div className="form-grid">
           <div>
             <label htmlFor="ae-in">Check-in time</label>
-            <input id="ae-in" type="time" value={inT} onChange={(e) => setInT(e.target.value)} required autoFocus />
+            <input id="ae-in" type="time" value={inT} onChange={change(setInT)} required autoFocus />
           </div>
           <div>
             <label htmlFor="ae-out">Check-out time</label>
-            <input id="ae-out" type="time" value={outT} onChange={(e) => setOutT(e.target.value)} />
+            <input id="ae-out" type="time" value={outT} onChange={change(setOutT)} aria-invalid={outBeforeIn} />
           </div>
         </div>
-        <p className="muted" style={{ marginTop: -4 }}>
-          {preview != null
-            ? <>Worked: <b>{fmtHours(preview)}</b> ({FULL_DAY_HOURS}h is a full day, {HALF_DAY_HOURS}h a half day)</>
-            : 'Leave check-out empty if the employee is still working.'}
-        </p>
+        {outBeforeIn ? (
+          <p className="err" style={{ marginTop: -4 }}>
+            Check-out {fmt12(outT)} is before check-in {fmt12(inT)}.
+            {pmFixOk && <> Did you mean <button type="button" className="ghost sm" onClick={() => { setOutT(pmFix); setErr('') }}>{fmt12(pmFix)}</button>?</>}
+          </p>
+        ) : (
+          <p className="muted" style={{ marginTop: -4 }}>
+            {preview != null
+              ? <>{fmt12(inT)} to {fmt12(outT)} · Worked: <b>{fmtHours(preview)}</b> ({FULL_DAY_HOURS}h is a full day, {HALF_DAY_HOURS}h a half day)</>
+              : 'Leave check-out empty if the employee is still working.'}
+          </p>
+        )}
         {removingOut && <p className="err">The saved check-out time will be removed.</p>}
 
         <label htmlFor="ae-reason">Reason</label>

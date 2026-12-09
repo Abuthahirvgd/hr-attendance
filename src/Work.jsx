@@ -13,11 +13,14 @@ const PRIORITY = { high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low
 const fmtDay = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
 const fmtStamp = (t) => (t ? new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-')
 export const isOverdue = (t) => !!t.due_date && t.status !== 'completed' && t.due_date < today()
+export const isDueToday = (t) => !!t.due_date && t.status !== 'completed' && t.due_date === today()
 
 const StatusTag = ({ s }) => <span className={'tag ' + STATUS[s][1]}>{STATUS[s][0]}</span>
 const PriorityTag = ({ p }) => <span className={'tag ' + PRIORITY[p][1]} title="Priority">{PRIORITY[p][0]}</span>
 const Due = ({ t }) => (
-  isOverdue(t) ? <span className="overdue">{fmtDay(t.due_date)} · Overdue</span> : <span>{fmtDay(t.due_date)}</span>
+  isOverdue(t) ? <span className="overdue">{fmtDay(t.due_date)} · Overdue</span>
+    : isDueToday(t) ? <span className="overdue">{fmtDay(t.due_date)} · Due today</span>
+    : <span>{fmtDay(t.due_date)}</span>
 )
 
 // Count tiles; clicking one sets the filter.
@@ -210,6 +213,7 @@ export function AdminWork() {
                     <td>
                       {fmtDay(t.due_date)}
                       {isOverdue(t) && <div className="overdue small">Overdue</div>}
+                      {isDueToday(t) && <div className="overdue small">Due today</div>}
                     </td>
                     <td><StatusTag s={t.status} /></td>
                     <td>

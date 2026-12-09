@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials } from './Shared.jsx'
-import { AdminWork, STATUS, isOverdue } from './Work.jsx'
+import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
 export const ADMIN_TABS = [
@@ -304,7 +304,7 @@ function Dash({ go }) {
                     <div className="grow">
                       <b>{w.title}</b>
                       <small>
-                        {w.p?.name || 'Unassigned'} · <span className={isOverdue(w) ? 'overdue' : ''}>{dueLabel(w.due_date)}</span>
+                        {w.p?.name || 'Unassigned'} · <span className={isOverdue(w) || isDueToday(w) ? 'overdue' : ''}>{dueLabel(w.due_date)}</span>
                       </small>
                     </div>
                     <span className={'tag ' + (STATUS[w.status]?.[1] || '')}>{STATUS[w.status]?.[0] || w.status}</span>

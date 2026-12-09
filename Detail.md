@@ -63,6 +63,7 @@ Download from https://code.visualstudio.com. It makes editing files easier. Note
    - Existing project: also run `supabase/migrations/20261204_add_employee_dob_department.sql`. This adds the employee Date of birth and Department fields.
    - Existing project: also run `supabase/migrations/20261204_grant_profiles.sql`. This fixes "permission denied for table profiles" when adding or editing an employee.
    - Existing project: also run `supabase/migrations/20261205_add_tasks.sql`. This adds the Work allocation module (tasks).
+   - Existing project: also run `supabase/migrations/20261209_add_employee_contact_photo.sql`. This adds the employee Photo and Email fields, and the private `photos` storage bucket.
    - Existing project: also run `supabase/migrations/20261207_admin_attendance_entry.sql`. This lets the admin enter or correct check-in / check-out times on the Attendance page (marked "Manual" and kept in a change log).
 
 ### 2.3 Turn off public sign-up (important for security)

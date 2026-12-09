@@ -392,6 +392,12 @@ td.empty { white-space: normal; }
   width: 100%; max-width: 560px; max-height: calc(100vh - 40px); overflow-y: auto;
   background: var(--surface); border-radius: 14px; padding: 22px 24px; box-shadow: var(--shadow-lg); animation: pop .18s ease;
 }
+.photo-pick { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.photo-pick .task-actions { margin: 6px 0 4px; }
+.photo-pick small { font-size: 12px; }
+.avatar.photo { object-fit: cover; padding: 0; border: 1px solid var(--line); }
+.who { display: flex; align-items: center; gap: 10px; }
+.who .muted { font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .form-grid .full { grid-column: 1 / -1; }
 @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }

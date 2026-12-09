@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
@@ -603,9 +603,33 @@ function AttendanceEditor({ row, date, onClose, onSaved }) {
 
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
 
+
+// Turns a chosen image into a square 400x400 JPEG (center crop), so uploads stay small.
+async function squarePhoto(file) {
+  const img = await createImageBitmap(file)
+  const side = Math.min(img.width, img.height)
+  const c = document.createElement('canvas')
+  c.width = c.height = 400
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400)
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85))
+}
+
+// Round photo, or the person's initials when there is no photo.
+const Avatar = ({ url, name, size }) => (
+  url
+    ? <img className="avatar photo" src={url} alt="" style={size ? { width: size, height: size } : undefined} />
+    : <div className="avatar" style={size ? { width: size, height: size, fontSize: size / 2.8 } : undefined}>{initials(name)}</div>
+)
+
 function Employees() {
-  const blank = { employee_id: '', name: '', department: '', designation: '', phone: '', dob: '', joined_on: today(), password: '' }
+  const blank = {
+    employee_id: '', name: '', email: '', phone: '', department: '', designation: '',
+    dob: '', joined_on: today(), password: '',
+  }
   const [list, setList] = useState([])
+  const [urls, setUrls] = useState({}) // photo_path -> signed URL
+  const fileRef = useRef()
+  const [photo, setPhoto] = useState(null) // { blob, url } of a newly chosen photo, 'remove', or null for no change
   const [f, setF] = useState(blank)
   const [editing, setEditing] = useState(null) // the employee being edited, or null when adding
   const [msg, setMsg] = useState('')
@@ -617,26 +641,66 @@ function Employees() {
 
   const term = q.trim().toLowerCase()
   const shown = term
-    ? list.filter((p) => [p.name, p.employee_id, p.designation, p.department].some((v) => (v || '').toLowerCase().includes(term)))
+    ? list.filter((p) => [p.name, p.employee_id, p.designation, p.department, p.email].some((v) => (v || '').toLowerCase().includes(term)))
     : list
   const departments = [...new Set(list.map((p) => p.department).filter(Boolean))].sort()
 
-  function openAdd() { setEditing(null); setF(blank); setMsg(''); setNotice(''); setOpen(true) }
+  function choosePhoto(p) {
+    if (photo?.url) URL.revokeObjectURL(photo.url)
+    setPhoto(p)
+  }
+  function openAdd() { setEditing(null); setF(blank); choosePhoto(null); setMsg(''); setNotice(''); setOpen(true) }
   function openEdit(p) {
     setEditing(p)
     setF({
-      employee_id: p.employee_id, name: p.name, department: p.department || '', designation: p.designation || '',
-      phone: p.phone || '', dob: p.dob || '', joined_on: p.joined_on || '', password: '',
+      employee_id: p.employee_id, name: p.name, email: p.email || '', phone: p.phone || '',
+      department: p.department || '', designation: p.designation || '',
+      dob: p.dob || '', joined_on: p.joined_on || '', password: '',
     })
+    choosePhoto(null)
     setMsg(''); setNotice(''); setOpen(true)
   }
-  function closeForm() { if (!busy) setOpen(false) }
+  function closeForm() { if (!busy) { setOpen(false); choosePhoto(null) } }
+
+  async function pickFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setMsg('Choose an image file (JPG or PNG).'); return }
+    try {
+      const blob = await squarePhoto(file)
+      choosePhoto({ blob, url: URL.createObjectURL(blob) })
+      setMsg('')
+    } catch {
+      setMsg('That image could not be read. Try a JPG or PNG.')
+    }
+  }
 
   const load = async () => {
     const { data } = await supabase.from('profiles').select('*').eq('role', 'employee').order('employee_id')
     setList(data || [])
+    const paths = (data || []).map((p) => p.photo_path).filter(Boolean)
+    if (paths.length) {
+      const { data: signed } = await supabase.storage.from('photos').createSignedUrls(paths, 3600)
+      setUrls(Object.fromEntries((signed || []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl])))
+    }
   }
   useEffect(() => { load() }, [])
+
+  // Saves the photo change for one employee. Returns an error message, or null.
+  async function savePhoto(id, oldPath) {
+    if (!photo) return null
+    let path = null
+    if (photo !== 'remove') {
+      path = `${id}/${Date.now()}.jpg`
+      const up = await supabase.storage.from('photos').upload(path, photo.blob, { contentType: 'image/jpeg' })
+      if (up.error) return up.error.message
+    }
+    const { error } = await supabase.from('profiles').update({ photo_path: path }).eq('id', id)
+    if (error) return error.message
+    if (oldPath) await supabase.storage.from('photos').remove([oldPath])
+    return null
+  }
 
   async function api(body) {
     const { data: { session } } = await supabase.auth.getSession()
@@ -656,11 +720,14 @@ function Employees() {
     setBusy(true)
     setMsg('')
     const r = await api(editing ? { action: 'update', id: editing.id, ...f } : { action: 'create', ...f })
+    if (r.error) { setBusy(false); setMsg(r.error); return }
+    const photoErr = await savePhoto(editing ? editing.id : r.id, editing?.photo_path)
     setBusy(false)
-    if (r.error) { setMsg(r.error); return }
     const who = `${f.name} (${f.employee_id.trim().toUpperCase()})`
-    setNotice(editing ? `${who} was updated${f.password ? ', including the password' : ''}` : `${who} was added`)
+    setNotice((editing ? `${who} was updated${f.password ? ', including the password' : ''}` : `${who} was added`)
+      + (photoErr ? `, but the photo was not saved: ${photoErr}` : ''))
     setF(blank)
+    choosePhoto(null)
     setOpen(false)
     load()
   }
@@ -690,6 +757,23 @@ function Employees() {
       {open && (
         <Modal title={editing ? `Edit employee: ${editing.name}` : 'Add employee'} onClose={closeForm}>
           <form onSubmit={save}>
+            <div className="photo-pick">
+              <Avatar size={72} name={f.name}
+                url={photo === 'remove' ? null : photo?.url || urls[editing?.photo_path]} />
+              <div>
+                <b>Photo</b>
+                <div className="task-actions">
+                  <button type="button" className="sm grey" onClick={() => fileRef.current?.click()}>
+                    {photo?.url || (editing?.photo_path && photo !== 'remove') ? 'Change photo' : 'Upload photo'}
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/*" onChange={pickFile} hidden aria-label="Employee photo" />
+                  {(photo?.url || (editing?.photo_path && photo !== 'remove')) && (
+                    <button type="button" className="sm grey danger-text" onClick={() => choosePhoto(editing?.photo_path ? 'remove' : null)}>Remove</button>
+                  )}
+                </div>
+                <small className="muted">JPG or PNG. It is cropped to a square.</small>
+              </div>
+            </div>
             <div className="form-grid">
               <div>
                 <label htmlFor="ne-id">Employee ID</label>
@@ -698,6 +782,14 @@ function Employees() {
               <div>
                 <label htmlFor="ne-name">Full name</label>
                 <input id="ne-name" value={f.name} onChange={set('name')} required />
+              </div>
+              <div>
+                <label htmlFor="ne-email">Email</label>
+                <input id="ne-email" type="email" placeholder="name@example.com" value={f.email} onChange={set('email')} autoComplete="off" />
+              </div>
+              <div>
+                <label htmlFor="ne-phone">Phone</label>
+                <input id="ne-phone" type="tel" value={f.phone} onChange={set('phone')} />
               </div>
               <div>
                 <label htmlFor="ne-dept">Department</label>
@@ -715,10 +807,6 @@ function Employees() {
               <div>
                 <label htmlFor="ne-join">Joining date</label>
                 <input id="ne-join" type="date" value={f.joined_on} onChange={set('joined_on')} />
-              </div>
-              <div>
-                <label htmlFor="ne-phone">Phone</label>
-                <input id="ne-phone" type="tel" value={f.phone} onChange={set('phone')} />
               </div>
               <div>
                 <label htmlFor="ne-pw">{editing ? 'New password' : 'Password'}</label>
@@ -751,7 +839,14 @@ function Employees() {
             )}
             {shown.map((p) => (
               <tr key={p.id}>
-                <td>{p.employee_id}</td><td>{p.name}</td><td>{p.department || '-'}</td><td>{p.designation || '-'}</td>
+                <td>{p.employee_id}</td>
+                <td>
+                  <div className="who">
+                    <Avatar url={urls[p.photo_path]} name={p.name} />
+                    <div>{p.name}{p.email && <div className="muted">{p.email}</div>}</div>
+                  </div>
+                </td>
+                <td>{p.department || '-'}</td><td>{p.designation || '-'}</td>
                 <td>{p.phone || '-'}</td><td>{fmtDate(p.dob)}</td>
                 <td><span className={'tag ' + (p.active ? 'ok' : 'bad')}>{p.active ? 'Active' : 'Disabled'}</span></td>
                 <td>

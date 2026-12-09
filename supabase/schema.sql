@@ -6,6 +6,8 @@ create table profiles (
   department text,
   phone text,
   dob date,
+  photo_path text,          -- file in the private 'photos' bucket: <user id>/<time>.jpg
+  email text,               -- contact email only; login is the Employee ID
   role text not null default 'employee' check (role in ('admin','employee')),
   active boolean not null default true,
   joined_on date default current_date,
@@ -111,6 +113,19 @@ create policy "selfie upload own folder" on storage.objects for insert to authen
   with check (bucket_id = 'selfies' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "selfie read own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'selfies' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- Private bucket for employee photos: the admin uploads them; each employee can see their own.
+insert into storage.buckets (id, name, public) values ('photos', 'photos', false)
+on conflict (id) do nothing;
+
+create policy "photo upload admin" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos' and public.is_admin());
+create policy "photo update admin" on storage.objects for update to authenticated
+  using (bucket_id = 'photos' and public.is_admin());
+create policy "photo delete admin" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and public.is_admin());
+create policy "photo read own or admin" on storage.objects for select to authenticated
+  using (bucket_id = 'photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 
 -- Work allocation: admin assigns tasks, employees update status and progress notes.
 

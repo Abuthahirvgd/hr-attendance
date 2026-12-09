@@ -17,6 +17,8 @@ function readProfile(b) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v))) throw new Error(`${label} is not a valid date`)
     return v
   }
+  const email = text(b.email)?.toLowerCase() || null
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email is not a valid address' }
   try {
     return {
       profile: {
@@ -26,6 +28,7 @@ function readProfile(b) {
         phone: text(b.phone),
         dob: date(b.dob, 'Date of birth'),
         joined_on: date(b.joined_on, 'Joining date'),
+        email,
       },
     }
   } catch (e) {
@@ -62,7 +65,7 @@ export default async function handler(req, res) {
     if (error) return res.status(400).json({ error: taken(error.message) ? 'That Employee ID already exists' : error.message })
     const { error: e2 } = await sb.from('profiles').insert({ id: data.user.id, ...profile, role: 'employee' })
     if (e2) { await sb.auth.admin.deleteUser(data.user.id); return res.status(400).json({ error: e2.message }) }
-    return res.json({ ok: true })
+    return res.json({ ok: true, id: data.user.id })
   }
 
   if (b.action === 'update') {

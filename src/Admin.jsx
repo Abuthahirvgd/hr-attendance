@@ -33,16 +33,163 @@ const asMap = (rows) => Object.fromEntries((rows || []).map((x) => [x.date, x]))
 const TZ = 'Asia/Kolkata'
 const dayOffset = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: TZ })
 
-const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : null)
-// Calendar date (India time) of a timestamp: '2026-12-09T20:00:00Z' -> '2026-12-10'
-const istDate = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: TZ })
-
-// Work status colors: each one is always shown with its label, never color alone.
+// Chart colors: each one is always shown with its label and count, never color alone.
 const WORK_SEG = [
-  ['done', 'Completed', 'var(--good)'],
-  ['inProgress', 'In progress', 'var(--info)'],
-  ['notStarted', 'Not started', 'var(--warn)'],
+  ['completed', 'Completed', 'var(--good)'],
+  ['in_progress', 'Ongoing', 'var(--info)'],
+  ['assigned', 'Pending', 'var(--warn)'],
 ]
+const ATT_SEG = [
+  ['Present', 'Present', 'var(--good)'],
+  ['Half day', 'Half day', 'var(--warn)'],
+  ['Leave', 'Leave', 'var(--info)'],
+  ['Absent', 'Absent', 'var(--serious)'],
+]
+
+// Ring chart: one arc per segment, with the total in the middle.
+// center: the number shown in the middle (defaults to the total).
+function Donut({ seg, data, total, label, center = total }) {
+  const r = 50
+  const C = 2 * Math.PI * r
+  const shown = seg.filter(([k]) => data[k] > 0)
+  const gap = shown.length > 1 ? 2 : 0
+  let at = 0
+  return (
+    <svg viewBox="0 0 128 128" className="donut" role="img"
+      aria-label={`${center} ${label}. ` + seg.map(([k, l]) => `${l} ${data[k]}`).join(', ')}>
+      <circle cx="64" cy="64" r={r} fill="none" stroke="var(--line)" strokeWidth="14" />
+      {total > 0 && shown.map(([k, l, c]) => {
+        const len = (data[k] / total) * C
+        const arc = (
+          <circle key={k} cx="64" cy="64" r={r} fill="none" stroke={c} strokeWidth="14"
+            strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-at}
+            transform="rotate(-90 64 64)">
+            <title>{`${l}: ${data[k]} (${Math.round((data[k] / total) * 100)}%)`}</title>
+          </circle>
+        )
+        at += len
+        return arc
+      })}
+      <text x="64" y="62" textAnchor="middle" className="donut-total">{center}</text>
+      <text x="64" y="80" textAnchor="middle" className="donut-label">{label}</text>
+    </svg>
+  )
+}
+
+function Breakdown({ title, sub, seg, data, total, label, center }) {
+  return (
+    <div className="breakdown">
+      <div className="breakdown-head"><b>{title}</b><span className="muted">{sub}</span></div>
+      <div className="breakdown-body">
+        <Donut seg={seg} data={data} total={total} label={label} center={center} />
+        <ul className="breakdown-legend">
+          {seg.map(([k, l, c]) => (
+            <li key={k}>
+              <span className="dot" style={{ background: c }} />
+              <span className="grow">{l}</span>
+              <b>{data[k]}</b>
+              <span className="muted">{total ? `${Math.round((data[k] / total) * 100)}%` : '—'}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+// 'YYYY-MM' moved by n months.
+const shiftMonth = (m, n) => {
+  const [y, mo] = m.split('-').map(Number)
+  const d = new Date(y, mo - 1 + n, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0)
+
+// Team performance for one month, all employees together:
+//   Work: tasks assigned in that month, by their current status.
+//   Attendance: employee-days in that month (up to today), by status.
+function TeamPerformance() {
+  const thisMonth = today().slice(0, 7)
+  const [m, setM] = useState(thisMonth)
+  const [d, setD] = useState(null)
+
+  useEffect(() => {
+    let live = true
+    setD(null)
+    ;(async () => {
+      const t = today()
+      const days = daysOfMonth(m)
+      const [a, b] = [days[0], days[days.length - 1]]
+      const from = new Date(a + 'T00:00:00+05:30').toISOString()
+      const to = new Date(shiftMonth(m, 1) + '-01T00:00:00+05:30').toISOString()
+      const [e, at, lv, cl, tk] = await Promise.all([
+        supabase.from('profiles').select('id').eq('role', 'employee').eq('active', true),
+        supabase.from('attendance').select('user_id,date,check_in,check_out').gte('date', a).lte('date', b),
+        supabase.from('leave_requests').select('user_id,status,from_date,to_date').eq('status', 'approved').lte('from_date', b).gte('to_date', a),
+        supabase.from('calendar_days').select('*').gte('date', a).lte('date', b),
+        supabase.from('tasks').select('status').gte('created_at', from).lt('created_at', to),
+      ])
+      if (!live) return
+
+      const work = { completed: 0, in_progress: 0, assigned: 0 }
+      for (const x of tk.data || []) if (x.status in work) work[x.status]++
+
+      // Today counts for someone only once they have checked out.
+      const cal = asMap(cl.data)
+      const byUser = {}
+      for (const r of at.data || []) (byUser[r.user_id] ||= {})[r.date] = r
+      const att = { Present: 0, 'Half day': 0, Leave: 0, Absent: 0 }
+      for (const p of e.data || []) {
+        const mine = (lv.data || []).filter((x) => x.user_id === p.id)
+        const rec = byUser[p.id] || {}
+        for (const x of days) {
+          if (x > t || (x === t && !rec[x]?.check_out)) continue
+          const st = statusOf(x, rec[x], mine, cal)
+          if (st === 'No check-out') att.Absent++
+          else if (st in att) att[st]++
+        }
+      }
+      // Working days in the month: not a Sunday and not a calendar holiday
+      // (a Sunday marked as a working day counts; a half day counts).
+      const workingDays = days.filter((x) => !isOff(x, cal)).length
+      setD({ work, att, workingDays })
+    })()
+    return () => { live = false }
+  }, [m])
+
+  const label = new Date(m + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  const isCurrent = m === thisMonth
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Team performance</h3>
+        <div className="month-nav">
+          <button className="icon-btn" aria-label="Previous month" onClick={() => setM(shiftMonth(m, -1))}>
+            <span className="flip"><Icon name="arrow" size={14} /></span>
+          </button>
+          <input type="month" aria-label="Month" value={m} max={thisMonth}
+            onChange={(ev) => ev.target.value && setM(ev.target.value > thisMonth ? thisMonth : ev.target.value)} />
+          <button className="icon-btn" aria-label="Next month" disabled={isCurrent} onClick={() => setM(shiftMonth(m, 1))}>
+            <Icon name="arrow" size={14} />
+          </button>
+        </div>
+      </div>
+      <p className="muted" style={{ margin: '-6px 0 14px' }}>
+        All employees · {label}{isCurrent ? ' (so far)' : ''}
+      </p>
+      {!d
+        ? <div className="skeleton" style={{ height: 180 }} />
+        : (
+          <div className="breakdown-pair">
+            <Breakdown title="Work" sub="Tasks assigned this month" seg={WORK_SEG} data={d.work} total={sum(d.work)} label="tasks" />
+            <Breakdown title="Attendance" sub="Excludes Sundays and holidays" seg={ATT_SEG} data={d.att} total={sum(d.att)}
+              center={d.workingDays} label="working days" />
+          </div>
+        )}
+    </div>
+  )
+}
 
 function greeting() {
   const h = +new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' })
@@ -55,14 +202,12 @@ function Dash({ go }) {
     (async () => {
       const t = today()
       const first = t.slice(0, 8) + '01'
-      const [e, a, l, c, tk, dn] = await Promise.all([
+      const [e, a, l, c, tk] = await Promise.all([
         supabase.from('profiles').select('id,name,employee_id,designation').eq('role', 'employee').eq('active', true),
         supabase.from('attendance').select('user_id,check_in,check_out').eq('date', t),
         supabase.from('leave_requests').select('*, profiles(employee_id,name)').in('status', ['pending', 'approved']).order('created_at', { ascending: false }),
         supabase.from('calendar_days').select('*').gte('date', first).lte('date', dayOffset(60)).order('date'),
         supabase.from('tasks').select('id,title,assigned_to,status,priority,due_date,created_at').neq('status', 'completed'),
-        supabase.from('tasks').select('id,assigned_to,due_date,completed_at').eq('status', 'completed')
-          .gte('completed_at', new Date(first + 'T00:00:00+05:30').toISOString()),
       ])
       const emps = e.data || []
       const people = Object.fromEntries(emps.map((p) => [p.id, p]))
@@ -75,29 +220,7 @@ function Dash({ go }) {
       const onLeave = onLeaveList.length
       const off = isOff(t, cal)
 
-      // Team performance on work: tasks completed this month, open and overdue tasks, and
-      // how many of the completed ones (that had a due date) were finished on or before it.
       const open = tk.data || []
-      const done = dn.data || []
-      const onTime = (x) => x.due_date && istDate(x.completed_at) <= x.due_date
-      const team = {
-        done: done.length,
-        inProgress: open.filter((x) => x.status === 'in_progress').length,
-        notStarted: open.filter((x) => x.status === 'assigned').length,
-        onTime: pctOf(done.filter(onTime).length, done.filter((x) => x.due_date).length),
-      }
-      const perf = emps.map((p) => {
-        const mineDone = done.filter((x) => x.assigned_to === p.id)
-        const mineOpen = open.filter((x) => x.assigned_to === p.id)
-        return {
-          p,
-          done: mineDone.length,
-          open: mineOpen.length,
-          overdue: mineOpen.filter(isOverdue).length,
-          share: pctOf(mineDone.length, mineDone.length + mineOpen.length),
-          onTime: pctOf(mineDone.filter(onTime).length, mineDone.filter((x) => x.due_date).length),
-        }
-      }).sort((x, y) => y.done - x.done || x.overdue - y.overdue || y.open - x.open || (x.p.name || '').localeCompare(y.p.name || ''))
 
       // Coming up: holidays / half days from the calendar, plus approved leave starting later.
       const upcoming = [
@@ -108,16 +231,15 @@ function Dash({ go }) {
       ].sort((x, y) => x.date.localeCompare(y.date)).slice(0, 6)
 
       // Open work: tasks with a due date first (overdue, then soonest), then the newest without one.
-      const work = [
+      const deadlines = [
         ...open.filter((x) => x.due_date).sort((x, y) => x.due_date.localeCompare(y.due_date)),
         ...open.filter((x) => !x.due_date).sort((x, y) => (y.created_at || '').localeCompare(x.created_at || '')),
       ].slice(0, 5).map((x) => ({ ...x, p: people[x.assigned_to] }))
 
       setS({
-        total, present, onLeave, off, perf, upcoming, work,
+        total, present, onLeave, off, upcoming, deadlines,
         openTasks: open.length,
         overdueTasks: open.filter(isOverdue).length,
-        team,
         pendingList: leaves.filter((x) => x.status === 'pending'),
         checkedOut: (a.data || []).filter((x) => x.check_out).length,
         absent: off ? 0 : Math.max(0, total - present - onLeave),
@@ -137,8 +259,6 @@ function Dash({ go }) {
     )
   }
 
-  const monthLabel = new Date().toLocaleDateString('en-IN', { month: 'long', timeZone: TZ })
-  const segTotal = WORK_SEG.reduce((n, [k]) => n + s.team[k], 0)
 
   return (
     <>
@@ -163,66 +283,7 @@ function Dash({ go }) {
       </div>
 
       <div className="dash-grid">
-        <div className="card">
-          <div className="card-head">
-            <h3>Team performance</h3>
-            <span className="muted">Work · {monthLabel}</span>
-          </div>
-          <div className="perf-sum">
-            <div className="rate">
-              <b>{s.team.done}</b>
-              <span className="muted">task{s.team.done === 1 ? '' : 's'} completed</span>
-            </div>
-            <div className="rate">
-              <b>{s.team.onTime == null ? '—' : `${s.team.onTime}%`}</b>
-              <span className="muted">on time</span>
-            </div>
-          </div>
-          <div className="stack" role="img" aria-label={WORK_SEG.map(([k, l]) => `${l}: ${s.team[k]}`).join(', ')}>
-            {segTotal > 0 && WORK_SEG.map(([k, l, c]) => s.team[k] > 0 && (
-              <span key={k} style={{ flexGrow: s.team[k], background: c }} title={`${l}: ${s.team[k]}`} />
-            ))}
-          </div>
-          <div className="legend" style={{ marginBottom: 14 }}>
-            {WORK_SEG.map(([k, l, c]) => (
-              <div key={k}>
-                <div className="k"><span className="dot" style={{ background: c }} />{l}</div>
-                <div className="v">{s.team[k]}</div>
-              </div>
-            ))}
-          </div>
-          {s.perf.length === 0
-            ? <div className="empty">No active employees yet.</div>
-            : (
-              <ul className="list">
-                {s.perf.slice(0, 5).map((r) => (
-                  <li key={r.p.id}>
-                    <div className="avatar">{initials(r.p.name)}</div>
-                    <div className="grow">
-                      <b>{r.p.name}</b>
-                      <small>
-                        {r.open} open
-                        {r.overdue > 0 && <> · <span className="overdue">{r.overdue} overdue</span></>}
-                        {r.onTime != null && ` · ${r.onTime}% on time`}
-                      </small>
-                      <div className="meter" role="img" aria-label={`${r.done} of ${r.done + r.open} tasks completed`}>
-                        <span style={{ width: `${r.share ?? 0}%`, background: 'var(--good)' }} />
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <b style={{ fontSize: 14 }}>{r.done}</b>
-                      <div className="muted">completed</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          {s.perf.length > 5 && (
-            <button className="ghost sm" style={{ marginTop: 10 }} onClick={() => go('work')}>
-              {s.perf.length - 5} more employee{s.perf.length - 5 === 1 ? '' : 's'} <Icon name="arrow" size={14} />
-            </button>
-          )}
-        </div>
+        <TeamPerformance />
 
         <div className="card">
           <div className="card-head">
@@ -233,11 +294,11 @@ function Dash({ go }) {
             {s.openTasks} open task{s.openTasks === 1 ? '' : 's'}
             {s.overdueTasks > 0 && <> · <span className="overdue">{s.overdueTasks} overdue</span></>}
           </p>
-          {s.work.length === 0
+          {s.deadlines.length === 0
             ? <div className="empty">No open work. Everything is done.</div>
             : (
               <ul className="list">
-                {s.work.map((w) => (
+                {s.deadlines.map((w) => (
                   <li key={w.id}>
                     <div className="avatar">{initials(w.p?.name)}</div>
                     <div className="grow">

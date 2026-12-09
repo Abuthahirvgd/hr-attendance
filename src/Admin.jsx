@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials } from './Shared.jsx'
-import { AdminWork } from './Work.jsx'
+import { AdminWork, STATUS, isOverdue } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
 export const ADMIN_TABS = [
@@ -30,11 +30,18 @@ export default function Admin({ tab, setTab }) {
 
 const asMap = (rows) => Object.fromEntries((rows || []).map((x) => [x.date, x]))
 
-// Status colors: each one is always shown with its label, never color alone.
-const SEG = [
-  ['present', 'Present', 'var(--good)'],
-  ['onLeave', 'On leave', 'var(--warn)'],
-  ['absent', 'Not marked', 'var(--serious)'],
+const TZ = 'Asia/Kolkata'
+const dayOffset = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: TZ })
+
+const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : null)
+// Calendar date (India time) of a timestamp: '2026-12-09T20:00:00Z' -> '2026-12-10'
+const istDate = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: TZ })
+
+// Work status colors: each one is always shown with its label, never color alone.
+const WORK_SEG = [
+  ['done', 'Completed', 'var(--good)'],
+  ['inProgress', 'In progress', 'var(--info)'],
+  ['notStarted', 'Not started', 'var(--warn)'],
 ]
 
 function greeting() {
@@ -47,25 +54,70 @@ function Dash({ go }) {
   useEffect(() => {
     (async () => {
       const t = today()
-      const [e, a, l, c] = await Promise.all([
+      const first = t.slice(0, 8) + '01'
+      const [e, a, l, c, tk, dn] = await Promise.all([
         supabase.from('profiles').select('id,name,employee_id,designation').eq('role', 'employee').eq('active', true),
         supabase.from('attendance').select('user_id,check_in,check_out').eq('date', t),
         supabase.from('leave_requests').select('*, profiles(employee_id,name)').in('status', ['pending', 'approved']).order('created_at', { ascending: false }),
-        supabase.from('calendar_days').select('*').eq('date', t),
+        supabase.from('calendar_days').select('*').gte('date', first).lte('date', dayOffset(60)).order('date'),
+        supabase.from('tasks').select('id,title,assigned_to,status,priority,due_date,created_at').neq('status', 'completed'),
+        supabase.from('tasks').select('id,assigned_to,due_date,completed_at').eq('status', 'completed')
+          .gte('completed_at', new Date(first + 'T00:00:00+05:30').toISOString()),
       ])
-      const people = Object.fromEntries((e.data || []).map((p) => [p.id, p]))
+      const emps = e.data || []
+      const people = Object.fromEntries(emps.map((p) => [p.id, p]))
       const leaves = l.data || []
-      const total = (e.data || []).length
+      const approved = leaves.filter((x) => x.status === 'approved')
+      const cal = asMap(c.data)
+      const total = emps.length
       const present = (a.data || []).length
-      const onLeaveList = leaves.filter((x) => x.status === 'approved' && x.from_date <= t && t <= x.to_date)
+      const onLeaveList = approved.filter((x) => x.from_date <= t && t <= x.to_date)
       const onLeave = onLeaveList.length
-      const off = isOff(t, asMap(c.data))
-      const recent = [...(a.data || [])]
-        .sort((x, y) => (y.check_in || '').localeCompare(x.check_in || ''))
-        .slice(0, 6)
-        .map((r) => ({ ...r, p: people[r.user_id] }))
+      const off = isOff(t, cal)
+
+      // Team performance on work: tasks completed this month, open and overdue tasks, and
+      // how many of the completed ones (that had a due date) were finished on or before it.
+      const open = tk.data || []
+      const done = dn.data || []
+      const onTime = (x) => x.due_date && istDate(x.completed_at) <= x.due_date
+      const team = {
+        done: done.length,
+        inProgress: open.filter((x) => x.status === 'in_progress').length,
+        notStarted: open.filter((x) => x.status === 'assigned').length,
+        onTime: pctOf(done.filter(onTime).length, done.filter((x) => x.due_date).length),
+      }
+      const perf = emps.map((p) => {
+        const mineDone = done.filter((x) => x.assigned_to === p.id)
+        const mineOpen = open.filter((x) => x.assigned_to === p.id)
+        return {
+          p,
+          done: mineDone.length,
+          open: mineOpen.length,
+          overdue: mineOpen.filter(isOverdue).length,
+          share: pctOf(mineDone.length, mineDone.length + mineOpen.length),
+          onTime: pctOf(mineDone.filter(onTime).length, mineDone.filter((x) => x.due_date).length),
+        }
+      }).sort((x, y) => y.done - x.done || x.overdue - y.overdue || y.open - x.open || (x.p.name || '').localeCompare(y.p.name || ''))
+
+      // Coming up: holidays / half days from the calendar, plus approved leave starting later.
+      const upcoming = [
+        ...(c.data || []).filter((x) => x.date > t && x.type !== 'working')
+          .map((x) => ({ key: 'c' + x.date, date: x.date, title: x.title || 'Holiday', sub: x.type === 'half-day' ? 'Half day' : 'Holiday', tone: 'warn' })),
+        ...approved.filter((x) => x.from_date > t)
+          .map((x) => ({ key: 'l' + x.id, date: x.from_date, title: `${x.profiles?.name || 'Unknown'} · ${x.type} leave`, sub: x.from_date === x.to_date ? '1 day' : `Until ${fmtDay(x.to_date)}`, tone: 'info' })),
+      ].sort((x, y) => x.date.localeCompare(y.date)).slice(0, 6)
+
+      // Open work: tasks with a due date first (overdue, then soonest), then the newest without one.
+      const work = [
+        ...open.filter((x) => x.due_date).sort((x, y) => x.due_date.localeCompare(y.due_date)),
+        ...open.filter((x) => !x.due_date).sort((x, y) => (y.created_at || '').localeCompare(x.created_at || '')),
+      ].slice(0, 5).map((x) => ({ ...x, p: people[x.assigned_to] }))
+
       setS({
-        total, present, onLeave, off, recent, onLeaveList,
+        total, present, onLeave, off, perf, upcoming, work,
+        openTasks: open.length,
+        overdueTasks: open.filter(isOverdue).length,
+        team,
         pendingList: leaves.filter((x) => x.status === 'pending'),
         checkedOut: (a.data || []).filter((x) => x.check_out).length,
         absent: off ? 0 : Math.max(0, total - present - onLeave),
@@ -85,9 +137,8 @@ function Dash({ go }) {
     )
   }
 
-  const expected = Math.max(0, s.total - s.onLeave)
-  const rate = expected ? Math.min(100, Math.round((s.present / expected) * 100)) : 0
-  const segTotal = s.present + s.onLeave + s.absent
+  const monthLabel = new Date().toLocaleDateString('en-IN', { month: 'long', timeZone: TZ })
+  const segTotal = WORK_SEG.reduce((n, [k]) => n + s.team[k], 0)
 
   return (
     <>
@@ -114,27 +165,92 @@ function Dash({ go }) {
       <div className="dash-grid">
         <div className="card">
           <div className="card-head">
-            <h3>Today's attendance</h3>
-            <span className="muted">{s.present} of {expected} expected</span>
+            <h3>Team performance</h3>
+            <span className="muted">Work · {monthLabel}</span>
           </div>
-          <div className="rate">
-            <b>{s.off ? '—' : `${rate}%`}</b>
-            <span className="muted">{s.off ? 'No attendance expected today' : 'attendance rate'}</span>
+          <div className="perf-sum">
+            <div className="rate">
+              <b>{s.team.done}</b>
+              <span className="muted">task{s.team.done === 1 ? '' : 's'} completed</span>
+            </div>
+            <div className="rate">
+              <b>{s.team.onTime == null ? '—' : `${s.team.onTime}%`}</b>
+              <span className="muted">on time</span>
+            </div>
           </div>
-          <div className="stack" role="img"
-            aria-label={SEG.map(([k, l]) => `${l}: ${s[k]}`).join(', ')}>
-            {segTotal > 0 && SEG.map(([k, l, c]) => s[k] > 0 && (
-              <span key={k} style={{ flexGrow: s[k], background: c }} title={`${l}: ${s[k]} (${Math.round((s[k] / segTotal) * 100)}%)`} />
+          <div className="stack" role="img" aria-label={WORK_SEG.map(([k, l]) => `${l}: ${s.team[k]}`).join(', ')}>
+            {segTotal > 0 && WORK_SEG.map(([k, l, c]) => s.team[k] > 0 && (
+              <span key={k} style={{ flexGrow: s.team[k], background: c }} title={`${l}: ${s.team[k]}`} />
             ))}
           </div>
-          <div className="legend">
-            {SEG.map(([k, l, c]) => (
+          <div className="legend" style={{ marginBottom: 14 }}>
+            {WORK_SEG.map(([k, l, c]) => (
               <div key={k}>
                 <div className="k"><span className="dot" style={{ background: c }} />{l}</div>
-                <div className="v">{s[k]}</div>
+                <div className="v">{s.team[k]}</div>
               </div>
             ))}
           </div>
+          {s.perf.length === 0
+            ? <div className="empty">No active employees yet.</div>
+            : (
+              <ul className="list">
+                {s.perf.slice(0, 5).map((r) => (
+                  <li key={r.p.id}>
+                    <div className="avatar">{initials(r.p.name)}</div>
+                    <div className="grow">
+                      <b>{r.p.name}</b>
+                      <small>
+                        {r.open} open
+                        {r.overdue > 0 && <> · <span className="overdue">{r.overdue} overdue</span></>}
+                        {r.onTime != null && ` · ${r.onTime}% on time`}
+                      </small>
+                      <div className="meter" role="img" aria-label={`${r.done} of ${r.done + r.open} tasks completed`}>
+                        <span style={{ width: `${r.share ?? 0}%`, background: 'var(--good)' }} />
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <b style={{ fontSize: 14 }}>{r.done}</b>
+                      <div className="muted">completed</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          {s.perf.length > 5 && (
+            <button className="ghost sm" style={{ marginTop: 10 }} onClick={() => go('work')}>
+              {s.perf.length - 5} more employee{s.perf.length - 5 === 1 ? '' : 's'} <Icon name="arrow" size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <h3>Upcoming deadlines</h3>
+            <button className="ghost sm" onClick={() => go('work')}>All work <Icon name="arrow" size={14} /></button>
+          </div>
+          <p className="muted" style={{ margin: '-6px 0 14px' }}>
+            {s.openTasks} open task{s.openTasks === 1 ? '' : 's'}
+            {s.overdueTasks > 0 && <> · <span className="overdue">{s.overdueTasks} overdue</span></>}
+          </p>
+          {s.work.length === 0
+            ? <div className="empty">No open work. Everything is done.</div>
+            : (
+              <ul className="list">
+                {s.work.map((w) => (
+                  <li key={w.id}>
+                    <div className="avatar">{initials(w.p?.name)}</div>
+                    <div className="grow">
+                      <b>{w.title}</b>
+                      <small>
+                        {w.p?.name || 'Unassigned'} · <span className={isOverdue(w) ? 'overdue' : ''}>{dueLabel(w.due_date)}</span>
+                      </small>
+                    </div>
+                    <span className={'tag ' + (STATUS[w.status]?.[1] || '')}>{STATUS[w.status]?.[0] || w.status}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
         </div>
 
         <div className="card">
@@ -162,43 +278,24 @@ function Dash({ go }) {
 
         <div className="card">
           <div className="card-head">
-            <h3>Recent check-ins</h3>
-            <button className="ghost sm" onClick={() => go('att')}>See all <Icon name="arrow" size={14} /></button>
+            <h3>Coming up</h3>
+            <button className="ghost sm" onClick={() => go('cal')}>Calendar <Icon name="arrow" size={14} /></button>
           </div>
-          {s.recent.length === 0
-            ? <div className="empty">No one has checked in yet today.</div>
+          {s.upcoming.length === 0
+            ? <div className="empty">No holidays or leave in the next 60 days.</div>
             : (
               <ul className="list">
-                {s.recent.map((r) => (
-                  <li key={r.user_id}>
-                    <div className="avatar">{initials(r.p?.name)}</div>
+                {s.upcoming.map((u) => (
+                  <li key={u.key}>
+                    <div className="datebox">
+                      <b>{+u.date.slice(8)}</b>
+                      <small>{new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short' })}</small>
+                    </div>
                     <div className="grow">
-                      <b>{r.p?.name || 'Former employee'}</b>
-                      <small>{r.p?.employee_id}{r.p?.designation ? ` · ${r.p.designation}` : ''}</small>
+                      <b>{u.title}</b>
+                      <small>{new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })}</small>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <b style={{ fontSize: 14 }}>{fmtTime(r.check_in)}</b>
-                      <div className="muted">{r.check_out ? `Out ${fmtTime(r.check_out)}` : 'Working'}</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-        </div>
-
-        <div className="card">
-          <div className="card-head"><h3>On leave today</h3></div>
-          {s.onLeaveList.length === 0
-            ? <div className="empty">Everyone is in today.</div>
-            : (
-              <ul className="list">
-                {s.onLeaveList.slice(0, 6).map((l) => (
-                  <li key={l.id}>
-                    <div className="avatar">{initials(l.profiles?.name)}</div>
-                    <div className="grow">
-                      <b>{l.profiles?.name || 'Unknown'}</b>
-                      <small>{l.type} leave · until {fmtRange(l.to_date)}</small>
-                    </div>
+                    <span className={'tag ' + u.tone}>{u.sub}</span>
                   </li>
                 ))}
               </ul>
@@ -210,6 +307,16 @@ function Dash({ go }) {
 }
 
 const fmtDay = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+// '2026-12-12' -> 'Due in 3 days', 'Due today', 'Overdue by 2 days', ...
+function dueLabel(d) {
+  if (!d) return 'No due date'
+  const n = Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5)
+  if (n < 0) return `Overdue by ${-n} day${n === -1 ? '' : 's'}`
+  if (n === 0) return 'Due today'
+  if (n === 1) return 'Due tomorrow'
+  if (n <= 7) return `Due in ${n} days`
+  return `Due ${fmtDay(d)}`
+}
 const fmtRange = (a, b) => (!b || a === b ? fmtDay(a) : `${fmtDay(a)} – ${fmtDay(b)}`)
 
 // Attendance filters: [key, label, test]

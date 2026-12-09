@@ -244,6 +244,10 @@ button.tile:hover { background: var(--surface); border-color: var(--brand); box-
 .list .grow b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list .grow small { color: var(--ink-3); font-size: 12px; }
 .list .avatar { background: var(--surface); border: 1px solid var(--line); }
+.perf-sum { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 14px; }
+.perf-sum .rate { margin: 0; }
+.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.meter > span { display: block; height: 100%; border-radius: 3px; transition: width .4s ease; }
 .empty { text-align: center; padding: 24px 8px; color: var(--ink-3); font-size: 14px; }
 .skeleton { background: linear-gradient(90deg, #eef0f3 25%, #f7f8fa 50%, #eef0f3 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: var(--radius); }
 @keyframes sk { to { background-position: -200% 0; } }

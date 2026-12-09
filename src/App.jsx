@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, idToEmail } from './supabase.js'
 import Employee, { EMPLOYEE_TABS } from './Employee.jsx'
 import Admin, { ADMIN_TABS } from './Admin.jsx'
-import { Icon, Tabs, initials } from './Shared.jsx'
+import { Icon, Tabs, Avatar, usePhotoUrl } from './Shared.jsx'
 
 function Login({ msg }) {
   const [id, setId] = useState('')
@@ -61,13 +61,20 @@ export default function App() {
   if (session === undefined || (session && !profile)) return <p className="center">Loading...</p>
   if (!session) return <Login msg={msg} />
 
-  return <Shell profile={profile} />
+  // Re-reads the signed-in profile, e.g. after the employee edits their own details.
+  const reloadProfile = async () => {
+    const { data } = await supabase.from('profiles').select('*').eq('id', uid).single()
+    if (data) setProfile(data)
+  }
+
+  return <Shell profile={profile} reloadProfile={reloadProfile} />
 }
 
 // Logged-in layout: top bar (logo + user) across the page, sidebar menu on the left, page on the right.
 // On phones the sidebar turns into a menu row under the top bar (see styles.css).
-function Shell({ profile }) {
+function Shell({ profile, reloadProfile }) {
   const admin = profile.role === 'admin'
+  const photoUrl = usePhotoUrl(profile.photo_path)
   const tabs = admin ? ADMIN_TABS : EMPLOYEE_TABS
   const [tab, setTab] = useState(tabs[0][0])
   const go = (k) => { setTab(k); window.scrollTo(0, 0) }
@@ -82,7 +89,7 @@ function Shell({ profile }) {
             <b>{profile.name}</b>
             <small>{profile.employee_id} · {admin ? 'Administrator' : profile.designation || 'Employee'}</small>
           </div>
-          <div className="avatar">{initials(profile.name)}</div>
+          <Avatar url={photoUrl} name={profile.name} />
           <button className="sm grey" onClick={() => supabase.auth.signOut()}>Log out</button>
         </div>
       </header>
@@ -93,7 +100,7 @@ function Shell({ profile }) {
             <h1 className="page-title">{title}</h1>
             <div className="crumb">{admin ? 'Admin' : 'Employee'} / <b>{title}</b></div>
           </div>
-          {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} setTab={go} />}
+          {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} setTab={go} reloadProfile={reloadProfile} />}
         </main>
       </div>
     </div>

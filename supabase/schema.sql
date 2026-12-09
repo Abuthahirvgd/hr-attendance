@@ -114,18 +114,58 @@ create policy "selfie upload own folder" on storage.objects for insert to authen
 create policy "selfie read own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'selfies' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 
--- Private bucket for employee photos: the admin uploads them; each employee can see their own.
+-- Private bucket for employee photos: the admin manages everyone's; each employee manages their own folder.
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false)
 on conflict (id) do nothing;
 
-create policy "photo upload admin" on storage.objects for insert to authenticated
-  with check (bucket_id = 'photos' and public.is_admin());
+create policy "photo upload own or admin" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 create policy "photo update admin" on storage.objects for update to authenticated
   using (bucket_id = 'photos' and public.is_admin());
-create policy "photo delete admin" on storage.objects for delete to authenticated
-  using (bucket_id = 'photos' and public.is_admin());
+create policy "photo delete own or admin" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 create policy "photo read own or admin" on storage.objects for select to authenticated
   using (bucket_id = 'photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- Employees edit their own name, email, phone, date of birth and photo only through these functions
+-- (there is no employee update policy on profiles, so ID, department, designation, joining date and role stay admin-only).
+create or replace function public.update_my_profile(p_name text, p_email text, p_phone text, p_dob date)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := nullif(trim(p_name), '');
+  v_email text := lower(nullif(trim(p_email), ''));
+begin
+  if not exists (select 1 from profiles where id = auth.uid() and active) then
+    raise exception 'Your account is not active';
+  end if;
+  if v_name is null then raise exception 'Name is required'; end if;
+  if v_email is not null and v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then
+    raise exception 'Email is not a valid address';
+  end if;
+  if p_dob is not null and p_dob > current_date then
+    raise exception 'Date of birth cannot be in the future';
+  end if;
+  update profiles
+     set name = v_name, email = v_email, phone = nullif(trim(p_phone), ''), dob = p_dob
+   where id = auth.uid();
+end $$;
+
+create or replace function public.set_my_photo(p_path text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from profiles where id = auth.uid() and active) then
+    raise exception 'Your account is not active';
+  end if;
+  if p_path is not null and split_part(p_path, '/', 1) <> auth.uid()::text then
+    raise exception 'Photo must be in your own folder';
+  end if;
+  update profiles set photo_path = p_path where id = auth.uid();
+end $$;
+
+revoke execute on function public.update_my_profile(text, text, text, date) from public, anon;
+revoke execute on function public.set_my_photo(text) from public, anon;
+grant execute on function public.update_my_profile(text, text, text, date) to authenticated;
+grant execute on function public.set_my_photo(text) to authenticated;
 
 -- Work allocation: admin assigns tasks, employees update status and progress notes.
 

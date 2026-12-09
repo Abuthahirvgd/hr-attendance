@@ -396,8 +396,13 @@ td.empty { white-space: normal; }
 .photo-pick .task-actions { margin: 6px 0 4px; }
 .photo-pick small { font-size: 12px; }
 .avatar.photo { object-fit: cover; padding: 0; border: 1px solid var(--line); }
-.who { display: flex; align-items: center; gap: 10px; }
-.who .muted { font-size: 12px; }
+.profile-head { display: flex; align-items: center; gap: 20px; }
+.profile-head .grow { flex: 1; min-width: 0; }
+.profile-head h2 { margin: 0 0 2px; }
+.profile-head p.muted { margin: 0 0 10px; }
+.legend .v.sm { font-size: 15px; font-weight: 600; }
+.emp-who { display: flex; align-items: center; gap: 10px; }
+.emp-who .muted { font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .form-grid .full { grid-column: 1 / -1; }
 @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }

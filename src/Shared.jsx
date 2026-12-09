@@ -4,6 +4,38 @@ import { supabase } from './supabase.js'
 export const initials = (name = '') =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
 
+// Turns a chosen image into a square 400x400 JPEG (center crop), so uploads stay small.
+export async function squarePhoto(file) {
+  const img = await createImageBitmap(file)
+  const side = Math.min(img.width, img.height)
+  const c = document.createElement('canvas')
+  c.width = c.height = 400
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400)
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85))
+}
+
+// Round photo, or the person's initials when there is no photo.
+export const Avatar = ({ url, name, size }) => (
+  url
+    ? <img className="avatar photo" src={url} alt="" style={size ? { width: size, height: size } : undefined} />
+    : <div className="avatar" style={size ? { width: size, height: size, fontSize: size / 2.8 } : undefined}>{initials(name)}</div>
+)
+
+// Temporary link to a file in the private 'photos' bucket ('' while loading or when there is none).
+export function usePhotoUrl(path) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let live = true
+    setUrl('')
+    if (path) {
+      supabase.storage.from('photos').createSignedUrl(path, 3600)
+        .then(({ data }) => { if (live) setUrl(data?.signedUrl || '') })
+    }
+    return () => { live = false }
+  }, [path])
+  return url
+}
+
 const PATHS = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .7 3.5 2.7 3.5 5.7" /></>,
@@ -97,20 +129,36 @@ export const Tabs = ({ tabs, tab, setTab }) => (
 
 export function ChangePassword() {
   const [pw, setPw] = useState('')
-  const [msg, setMsg] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null) // { text, ok }
   async function go(e) {
     e.preventDefault()
-    if (pw.length < 6) return setMsg('Use at least 6 characters')
+    if (pw.length < 6) return setMsg({ text: 'Use at least 6 characters' })
+    if (pw !== pw2) return setMsg({ text: 'The two passwords do not match' })
+    setBusy(true)
     const { error } = await supabase.auth.updateUser({ password: pw })
-    setMsg(error ? error.message : 'Password changed')
-    setPw('')
+    setBusy(false)
+    setMsg(error ? { text: error.message } : { text: 'Password changed. Use it the next time you log in.', ok: true })
+    if (!error) { setPw(''); setPw2('') }
   }
   return (
     <form onSubmit={go} className="card">
-      <h3>Change password</h3>
-      <input type="password" placeholder="New password" value={pw} onChange={(e) => setPw(e.target.value)} />
-      <button>Save password</button>
-      <p>{msg}</p>
+      <div className="card-head"><h3>Change password</h3></div>
+      <div className="form-grid">
+        <div>
+          <label htmlFor="cp-new">New password</label>
+          <input id="cp-new" type="password" minLength={6} placeholder="At least 6 characters" autoComplete="new-password"
+            value={pw} onChange={(e) => setPw(e.target.value)} required />
+        </div>
+        <div>
+          <label htmlFor="cp-again">Confirm new password</label>
+          <input id="cp-again" type="password" autoComplete="new-password"
+            value={pw2} onChange={(e) => setPw2(e.target.value)} required />
+        </div>
+      </div>
+      <button disabled={busy}>{busy ? 'Saving...' : 'Save password'}</button>
+      {msg && <p className={msg.ok ? 'ok-text' : 'err'} style={{ marginBottom: 0 }}>{msg.text}</p>}
     </form>
   )
 }

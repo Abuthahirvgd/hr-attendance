@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { ChangePassword, Icon, ManualTag, Tile } from './Shared.jsx'
+import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -13,7 +13,7 @@ export const EMPLOYEE_TABS = [
   ['profile', 'Profile', 'user', 'Settings'],
 ]
 
-export default function Employee({ me, tab, setTab }) {
+export default function Employee({ me, tab, setTab, reloadProfile }) {
   return (
     <>
       {tab === 'today' && <Today me={me} go={setTab} />}
@@ -21,7 +21,7 @@ export default function Employee({ me, tab, setTab }) {
       {tab === 'history' && <History me={me} />}
       {tab === 'leave' && <Leave me={me} />}
       {tab === 'cal' && <Calendar />}
-      {tab === 'profile' && <Profile me={me} />}
+      {tab === 'profile' && <Profile me={me} reloadProfile={reloadProfile} />}
     </>
   )
 }
@@ -466,20 +466,126 @@ function Leave({ me }) {
   )
 }
 
-function Profile({ me }) {
+const fmtLong = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '-')
+
+// The employee's own profile. They can change their photo, name, email, phone, date of birth and
+// password. Employee ID, department, designation and joining date are set by the admin.
+function Profile({ me, reloadProfile }) {
+  const photoUrl = usePhotoUrl(me.photo_path)
+  const fileRef = useRef()
+  const toForm = (p) => ({ name: p.name || '', email: p.email || '', phone: p.phone || '', dob: p.dob || '' })
+  const [f, setF] = useState(toForm(me))
+  const [busy, setBusy] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [msg, setMsg] = useState(null) // { text, ok }
+  const [photoMsg, setPhotoMsg] = useState(null)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const changed = JSON.stringify(f) !== JSON.stringify(toForm(me))
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true)
+    setMsg(null)
+    const { error } = await supabase.rpc('update_my_profile', {
+      p_name: f.name, p_email: f.email, p_phone: f.phone, p_dob: f.dob || null,
+    })
+    if (!error) await reloadProfile()
+    setBusy(false)
+    setMsg(error ? { text: error.message } : { text: 'Your details were saved', ok: true })
+  }
+
+  // Photos are saved as soon as they are chosen or removed.
+  async function pickFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setPhotoMsg({ text: 'Choose an image file (JPG or PNG).' }); return }
+    setPhotoBusy(true)
+    setPhotoMsg(null)
+    try {
+      const blob = await squarePhoto(file)
+      const path = `${me.id}/${Date.now()}.jpg`
+      const up = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' })
+      if (up.error) throw new Error(up.error.message)
+      const { error } = await supabase.rpc('set_my_photo', { p_path: path })
+      if (error) { await supabase.storage.from('photos').remove([path]); throw new Error(error.message) }
+      if (me.photo_path) await supabase.storage.from('photos').remove([me.photo_path])
+      await reloadProfile()
+      setPhotoMsg({ text: 'Photo updated', ok: true })
+    } catch (err) {
+      setPhotoMsg({ text: err.message || 'That image could not be read. Try a JPG or PNG.' })
+    }
+    setPhotoBusy(false)
+  }
+  async function removePhoto() {
+    setPhotoBusy(true)
+    setPhotoMsg(null)
+    const { error } = await supabase.rpc('set_my_photo', { p_path: null })
+    if (!error && me.photo_path) await supabase.storage.from('photos').remove([me.photo_path])
+    if (!error) await reloadProfile()
+    setPhotoBusy(false)
+    setPhotoMsg(error ? { text: error.message } : { text: 'Photo removed', ok: true })
+  }
+
   return (
     <>
-      <div className="card">
-        <h3>My details</h3>
-        <p>Employee ID: <b>{me.employee_id}</b></p>
-        <p>Name: <b>{me.name}</b></p>
-        <p>Department: <b>{me.department || '-'}</b></p>
-        <p>Designation: <b>{me.designation || '-'}</b></p>
-        <p>Phone: <b>{me.phone || '-'}</b></p>
-        <p>Date of birth: <b>{me.dob ? new Date(me.dob + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</b></p>
-        <p>Joined: <b>{me.joined_on}</b></p>
+      <div className="card profile-head">
+        <Avatar size={88} url={photoUrl} name={me.name} />
+        <div className="grow">
+          <h2>{me.name}</h2>
+          <p className="muted">{me.employee_id}{me.designation ? ` · ${me.designation}` : ''}{me.department ? ` · ${me.department}` : ''}</p>
+          <div className="task-actions">
+            <button type="button" className="sm grey" disabled={photoBusy} onClick={() => fileRef.current?.click()}>
+              {photoBusy ? 'Saving...' : me.photo_path ? 'Change photo' : 'Upload photo'}
+            </button>
+            {me.photo_path && <button type="button" className="sm grey danger-text" disabled={photoBusy} onClick={removePhoto}>Remove photo</button>}
+            <input ref={fileRef} type="file" accept="image/*" onChange={pickFile} hidden aria-label="Profile photo" />
+          </div>
+          {photoMsg && <p className={photoMsg.ok ? 'ok-text' : 'err'} style={{ margin: '8px 0 0' }}>{photoMsg.text}</p>}
+        </div>
       </div>
-      <ChangePassword />
+
+      <div className="dash-grid">
+        <form className="card" onSubmit={save}>
+          <div className="card-head"><h3>Personal details</h3></div>
+          <div className="form-grid">
+            <div className="full">
+              <label htmlFor="pf-name">Full name</label>
+              <input id="pf-name" value={f.name} onChange={set('name')} required />
+            </div>
+            <div>
+              <label htmlFor="pf-email">Email</label>
+              <input id="pf-email" type="email" placeholder="name@example.com" value={f.email} onChange={set('email')} />
+            </div>
+            <div>
+              <label htmlFor="pf-phone">Phone</label>
+              <input id="pf-phone" type="tel" value={f.phone} onChange={set('phone')} />
+            </div>
+            <div>
+              <label htmlFor="pf-dob">Date of birth</label>
+              <input id="pf-dob" type="date" max={today()} value={f.dob} onChange={set('dob')} />
+            </div>
+          </div>
+          <div className="task-actions">
+            <button disabled={busy || !changed}>{busy ? 'Saving...' : 'Save changes'}</button>
+            {changed && !busy && <button type="button" className="grey" onClick={() => { setF(toForm(me)); setMsg(null) }}>Cancel</button>}
+          </div>
+          {msg && <p className={msg.ok ? 'ok-text' : 'err'} style={{ marginBottom: 0 }}>{msg.text}</p>}
+        </form>
+
+        <div className="card">
+          <div className="card-head"><h3>Work details</h3></div>
+          <div className="legend" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 0 }}>
+            <div><div className="k">Employee ID</div><div className="v sm">{me.employee_id}</div></div>
+            <div><div className="k">Joining date</div><div className="v sm">{fmtLong(me.joined_on)}</div></div>
+            <div><div className="k">Department</div><div className="v sm">{me.department || '-'}</div></div>
+            <div><div className="k">Designation</div><div className="v sm">{me.designation || '-'}</div></div>
+          </div>
+          <p className="muted" style={{ marginBottom: 0 }}>Only the admin can change these. Ask the admin if something is wrong.</p>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 16 }}><ChangePassword /></div>
     </>
   )
 }

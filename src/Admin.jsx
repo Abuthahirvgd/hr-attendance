@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials } from './Shared.jsx'
+import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -604,22 +604,6 @@ function AttendanceEditor({ row, date, onClose, onSaved }) {
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-')
 
 
-// Turns a chosen image into a square 400x400 JPEG (center crop), so uploads stay small.
-async function squarePhoto(file) {
-  const img = await createImageBitmap(file)
-  const side = Math.min(img.width, img.height)
-  const c = document.createElement('canvas')
-  c.width = c.height = 400
-  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400)
-  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85))
-}
-
-// Round photo, or the person's initials when there is no photo.
-const Avatar = ({ url, name, size }) => (
-  url
-    ? <img className="avatar photo" src={url} alt="" style={size ? { width: size, height: size } : undefined} />
-    : <div className="avatar" style={size ? { width: size, height: size, fontSize: size / 2.8 } : undefined}>{initials(name)}</div>
-)
 
 function Employees() {
   const blank = {
@@ -841,7 +825,7 @@ function Employees() {
               <tr key={p.id}>
                 <td>{p.employee_id}</td>
                 <td>
-                  <div className="who">
+                  <div className="emp-who">
                     <Avatar url={urls[p.photo_path]} name={p.name} />
                     <div>{p.name}{p.email && <div className="muted">{p.email}</div>}</div>
                   </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
+import Chatbot from './Chatbot.jsx'
 
 // [key, label, icon, sidebar group]
 export const ADMIN_TABS = [
@@ -24,6 +25,7 @@ export default function Admin({ tab, setTab }) {
       {tab === 'leave' && <Leaves />}
       {tab === 'cal' && <Calendar />}
       {tab === 'me' && <ChangePassword />}
+      <Chatbot go={setTab} />
     </>
   )
 }

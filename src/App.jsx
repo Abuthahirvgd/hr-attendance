@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, idToEmail } from './supabase.js'
 import Employee, { EMPLOYEE_TABS } from './Employee.jsx'
 import Admin, { ADMIN_TABS } from './Admin.jsx'
-import { Icon, Tabs, Avatar, usePhotoUrl } from './Shared.jsx'
+import { Tabs, Avatar, usePhotoUrl } from './Shared.jsx'
 
 function Login({ msg }) {
   const [id, setId] = useState('')
@@ -22,7 +22,7 @@ function Login({ msg }) {
   return (
     <div className="login-wrap">
     <form className="card login" onSubmit={submit}>
-      <div className="brand-mark"><Icon name="clock" size={22} /></div>
+      <img className="login-logo" src="/cflogocircle.png" alt="Carter Finch" />
       <h2>Welcome back</h2>
       <p className="muted" style={{ marginBottom: 20 }}>Sign in to HR Attendance with your Employee ID.</p>
       <label>Employee ID</label>

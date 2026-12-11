@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, dayMap, byDate, isDayType, calOrder, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto, CalEntries } from './Shared.jsx'
+import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto, CalEntries, Time12 } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 import Chatbot from './Chatbot.jsx'
 
@@ -1070,7 +1070,7 @@ function Calendar() {
           {timed && (
             <>
               <label htmlFor="cal-time">Time (optional)</label>
-              <input id="cal-time" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+              <Time12 id="cal-time" value={f.time} onChange={(time) => setF({ ...f, time })} />
             </>
           )}
           {!f.id && isDayType(f.type) && list.some((x) => isDayType(x.type)) && (

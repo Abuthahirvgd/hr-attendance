@@ -1,6 +1,41 @@
 import { Fragment, useEffect, useState } from 'react'
 import { supabase, calType, fmtClock } from './supabase.js'
 
+// 12-hour time picker: hour, minute, AM/PM. value / onChange use 'HH:MM' (24-hour), or '' for no time.
+// (<input type="time"> follows the computer's region settings, so it can't be forced to 12-hour.)
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'))
+export function Time12({ id, value, onChange }) {
+  const [h, m] = value ? value.split(':') : ['', '']
+  const hour = h === '' ? '' : String(+h % 12 || 12)
+  const ap = h !== '' && +h >= 12 ? 'PM' : 'AM'
+  const set = (nh, nm, nap) => {
+    if (!nh) return onChange('')
+    const h24 = (+nh % 12) + (nap === 'PM' ? 12 : 0)
+    onChange(`${String(h24).padStart(2, '0')}:${nm}`)
+  }
+  // Choosing an hour first: 8 to 11 default to AM, 12 and 1 to 7 to PM (office hours).
+  const pickHour = (nh) => set(nh, m || '00', h !== '' ? ap : +nh >= 8 && +nh <= 11 ? 'AM' : 'PM')
+  const minutes = m && !MINUTES.includes(m) ? [...MINUTES, m].sort() : MINUTES
+  return (
+    <div className="time12">
+      <select id={id} aria-label="Hour" value={hour} onChange={(e) => pickHour(e.target.value)}>
+        {/* Choosing "Hour" again removes the time. */}
+        <option value="">Hour</option>
+        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+      <select aria-label="Minute" value={m} disabled={!hour} onChange={(e) => set(hour, e.target.value, ap)}>
+        {!hour && <option value="">Minute</option>}
+        {minutes.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+      <select aria-label="AM or PM" value={hour ? ap : ''} disabled={!hour} onChange={(e) => set(hour, m, e.target.value)}>
+        {!hour && <option value="">AM/PM</option>}
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
+  )
+}
+
 // A calendar day cell's entries (already in calOrder): the first two, then "+N more".
 // `off` is shown when there are no entries (e.g. "Sunday").
 export function CalEntries({ list = [], off }) {

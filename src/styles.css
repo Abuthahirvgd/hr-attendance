@@ -374,6 +374,9 @@ video { width: 100%; max-width: 360px; border-radius: 12px; display: block; marg
 .grid7 .day.ev { background: var(--warn-soft); border-color: #f5dc9c; }
 .grid7 .day.sel { outline: 2px solid var(--brand); outline-offset: 1px; }
 .grid7 .day b { display: block; margin-bottom: 2px; }
+.time12 { display: flex; gap: 8px; max-width: 320px; }
+.time12 select { flex: 1; min-width: 0; }
+.time12 select:disabled { background: var(--paper); color: var(--ink-3); }
 .cal-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .cal-line.timed::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--info); vertical-align: 1px; }
 .cal-line small { color: var(--ink-3); font-weight: 600; }

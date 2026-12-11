@@ -1,7 +1,7 @@
 // HR Assistant: answers a parsed question with read-only queries.
 // It uses the admin's own login, so the database rules (is_admin) decide what it can see.
 // Nothing here inserts, updates or deletes.
-import { supabase, today, fmtTime, statusOf, isOff, workedHours, fmtHours } from '../supabase.js'
+import { supabase, today, fmtTime, statusOf, isOff, workedHours, fmtHours, calType, fmtClock } from '../supabase.js'
 import { parse, addDays, fmtD, daysBetween } from './parse.js'
 
 // A reply: { text, items?: [{ title, sub, tag, tone }], more?, actions?: [{ label, tab }], chips?: [text], choices?: [{ label, value }] }
@@ -554,21 +554,20 @@ async function holiday(q) {
     const text = off
       ? `Yes, ${label} is a day off: **${off}**.`
       : c?.type === 'half-day' ? `${Label} is a **half day**${c.title ? ` (${c.title})` : ''}.`
-        : `No, ${label} is a **working day**${c?.type === 'working' ? ' (a working Sunday)' : ''}${c?.type === 'event' ? `. Event: ${c.title}` : ''}.`
+        : `No, ${label} is a **working day**${c?.type === 'working' ? ' (a working Sunday)' : ''}${calType(c?.type).timed && c ? `. ${calType(c.type).label}: ${c.title || '-'}${c.time ? ` at ${fmtClock(c.time)}` : ''}` : ''}.`
     return { text, actions }
   }
   const range = q.range || { from: t, to: addDays(t, 60), phrase: 'in the next 60 days' }
   const rows = await run(supabase.from('calendar_days').select('*').gte('date', range.from).lte('date', range.to).neq('type', 'working').order('date'))
-  const TYPE = { holiday: ['Holiday', 'warn'], 'half-day': ['Half day', 'info'], event: ['Event', ''] }
   const hol = rows.filter((x) => x.type === 'holiday').length
   return {
     text: rows.length
       ? `**${plural(hol, 'holiday')}**${rows.length > hol ? ` and ${plural(rows.length - hol, 'other calendar entry', 'other calendar entries')}` : ''} ${range.phrase}. Sundays are off unless marked as working days.`
       : `No holidays or events are marked ${range.phrase}. Sundays are off as usual.`,
     items: rows.slice(0, SHOW).map((x) => ({
-      title: x.title || TYPE[x.type][0],
-      sub: new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
-      tag: TYPE[x.type][0], tone: TYPE[x.type][1],
+      title: x.title || calType(x.type).label,
+      sub: new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) + (x.time ? ` · ${fmtClock(x.time)}` : ''),
+      tag: calType(x.type).label, tone: calType(x.type).tone,
     })),
     more: Math.max(0, rows.length - SHOW),
     actions,

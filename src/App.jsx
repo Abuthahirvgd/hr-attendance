@@ -3,6 +3,7 @@ import { supabase, idToEmail } from './supabase.js'
 import Employee, { EMPLOYEE_TABS } from './Employee.jsx'
 import Admin, { ADMIN_TABS } from './Admin.jsx'
 import { Tabs, Avatar, usePhotoUrl } from './Shared.jsx'
+import Reminders from './Reminders.jsx'
 
 function Login({ msg }) {
   const [id, setId] = useState('')
@@ -102,6 +103,7 @@ function Shell({ profile, reloadProfile }) {
           </div>
           {admin ? <Admin tab={tab} setTab={go} /> : <Employee me={profile} tab={tab} setTab={go} reloadProfile={reloadProfile} />}
         </main>
+        <Reminders />
       </div>
     </div>
   )

@@ -39,8 +39,9 @@ create table leave_requests (
 
 create table calendar_days (
   date date primary key,
-  type text not null check (type in ('holiday','working','half-day','event')),
-  title text
+  type text not null check (type in ('holiday','meeting','event','other','half-day','working')),
+  title text,
+  time time -- optional start time (India time), used for reminders
 );
 
 -- Admin check (security definer avoids the "infinite recursion" RLS error)

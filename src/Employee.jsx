@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, fmtClock, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
@@ -50,8 +50,9 @@ function Calendar() {
           const c = cal[d]
           const cls = 'day readonly ' + (off ? 'off' : c ? 'ev' : '')
           return (
-            <div key={d} className={cls} aria-label={`${d}${c ? `, ${c.title || c.type}` : off ? `, ${off}` : ''}`}>
-              <b>{+d.slice(8)}</b><br />{c ? (c.title || c.type) : off || ''}
+            <div key={d} className={cls} aria-label={`${d}${c ? `, ${c.title || calType(c.type).label}${c.time ? ` at ${fmtClock(c.time)}` : ''}` : off ? `, ${off}` : ''}`}>
+              <b>{+d.slice(8)}</b><br />{c ? (c.title || calType(c.type).label) : off || ''}
+              {c?.time && <><br /><small>{fmtClock(c.time)}</small></>}
             </div>
           )
         })}
@@ -107,7 +108,7 @@ function Today({ me, go }) {
     })
     const approved = leaves.filter((l) => l.status === 'approved')
     const upcoming = [
-      ...(cl.data || []).filter((c) => c.date > t && c.type !== 'working')
+      ...(cl.data || []).filter((c) => c.date >= t && c.type !== 'working')
         .map(calItem),
       ...approved.filter((l) => l.from_date > t)
         .map((l) => ({ key: 'l' + l.id, date: l.from_date, title: `${l.type} leave`, sub: l.from_date === l.to_date ? 'Approved' : `Until ${fmtDay(l.to_date)}`, tone: 'info' })),
@@ -348,7 +349,7 @@ function Today({ me, go }) {
                     </div>
                     <div className="grow">
                       <b>{u.title}</b>
-                      <small>{new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })}</small>
+                      <small>{u.date === d.t ? 'Today' : new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })}{u.time ? ` · ${fmtClock(u.time)}` : ''}</small>
                     </div>
                     <span className={'tag ' + u.tone}>{u.sub}</span>
                   </li>

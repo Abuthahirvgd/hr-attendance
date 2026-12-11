@@ -461,3 +461,24 @@ td.empty { white-space: normal; }
   .cb-fab { right: 16px; bottom: 16px; }
   .cb-panel { inset: 0; width: auto; height: auto; border-radius: 0; border: 0; }
 }
+
+/* ---------- Meeting / event reminders ---------- */
+.rm-stack { position: fixed; top: calc(var(--top-h) + 16px); right: 24px; z-index: 60; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+.rm-card {
+  display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--info);
+  border-radius: 12px; box-shadow: var(--shadow-lg); animation: rm-in .25s ease;
+}
+.rm-card.soon { border-left-color: var(--bad); }
+.rm-icon { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--info-soft); color: var(--info); }
+.rm-card.soon .rm-icon { background: var(--bad-soft); color: var(--bad); }
+.rm-icon svg { animation: rm-ring 1.2s ease-in-out 3; transform-origin: 50% 10%; }
+.rm-text { flex: 1; min-width: 0; line-height: 1.3; }
+.rm-text small { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--info); }
+.rm-card.soon .rm-text small { color: var(--bad-ink); }
+.rm-text b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.rm-text span { display: block; font-size: 12px; color: var(--ink-2); }
+@keyframes rm-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes rm-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .rm-card, .rm-icon svg { animation: none; } }
+@media (max-width: 640px) { .rm-stack { right: 16px; top: calc(var(--top-h) + 8px); } }

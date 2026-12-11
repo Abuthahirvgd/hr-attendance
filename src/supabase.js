@@ -29,11 +29,31 @@ export function isOff(d, cal) {
   return new Date(d + 'T00:00:00').getDay() === 0 ? 'Sunday' : null
 }
 
+// Calendar entry types, in the order the admin picks from.
+// timed: the entry can have a start time (and so gets reminders).
+export const CAL_TYPES = {
+  holiday: { label: 'Holiday', option: 'Holiday (day off)', tone: 'warn' },
+  meeting: { label: 'Meeting', option: 'Meeting', tone: 'info', timed: true },
+  event: { label: 'Event', option: 'Event / note', tone: 'info', timed: true },
+  other: { label: 'Other', option: 'Other', tone: '', timed: true },
+  'half-day': { label: 'Half day', option: 'Half day', tone: 'warn' },
+  working: { label: 'Working day', option: 'Working day (overrides Sunday)', tone: '' },
+}
+export const calType = (t) => CAL_TYPES[t] || CAL_TYPES.other
+
+// '14:00:00' -> '2:00 pm'
+export const fmtClock = (t) => {
+  if (!t) return ''
+  const [h, m] = t.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+// A calendar entry's start as a Date (the time is India time).
+export const calStart = (c) => new Date(`${c.date}T${c.time.slice(0, 5)}:00+05:30`)
+
 // A calendar entry as a "Coming up" list item, labelled by its type.
-const CAL_TAG = { holiday: ['Holiday', 'warn'], 'half-day': ['Half day', 'warn'], event: ['Event', 'info'] }
 export function calItem(c) {
-  const [sub, tone] = CAL_TAG[c.type] || CAL_TAG.holiday
-  return { key: 'c' + c.date, date: c.date, title: c.title || sub, sub, tone }
+  const { label, tone } = calType(c.type)
+  return { key: 'c' + c.date, date: c.date, time: c.time, title: c.title || label, sub: label, tone }
 }
 
 // Attendance rules (hours = check-out minus check-in, lunch hour included):

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 import Chatbot from './Chatbot.jsx'
@@ -224,9 +224,9 @@ function Dash({ go }) {
 
       const open = tk.data || []
 
-      // Coming up: holidays / half days from the calendar, plus approved leave starting later.
+      // Coming up: calendar entries from today on, plus approved leave starting later.
       const upcoming = [
-        ...(c.data || []).filter((x) => x.date > t && x.type !== 'working')
+        ...(c.data || []).filter((x) => x.date >= t && x.type !== 'working')
           .map(calItem),
         ...approved.filter((x) => x.from_date > t)
           .map((x) => ({ key: 'l' + x.id, date: x.from_date, title: `${x.profiles?.name || 'Unknown'} · ${x.type} leave`, sub: x.from_date === x.to_date ? '1 day' : `Until ${fmtDay(x.to_date)}`, tone: 'info' })),
@@ -356,7 +356,7 @@ function Dash({ go }) {
                     </div>
                     <div className="grow">
                       <b>{u.title}</b>
-                      <small>{new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })}</small>
+                      <small>{u.date === today() ? 'Today' : new Date(u.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' })}{u.time ? ` · ${fmtClock(u.time)}` : ''}</small>
                     </div>
                     <span className={'tag ' + u.tone}>{u.sub}</span>
                   </li>
@@ -979,8 +979,10 @@ function Calendar() {
   const [m, setM] = useState(today().slice(0, 7))
   const [cal, setCal] = useState({})
   const [sel, setSel] = useState(null)
-  const [f, setF] = useState({ type: 'holiday', title: '' })
+  const [f, setF] = useState({ type: 'holiday', title: '', time: '' })
+  const [err, setErr] = useState('')
   const days = daysOfMonth(m)
+  const timed = calType(f.type).timed
 
   const load = async () => {
     const { data } = await supabase.from('calendar_days').select('*').gte('date', days[0]).lte('date', days[days.length - 1])
@@ -990,15 +992,22 @@ function Calendar() {
 
   function pick(d) {
     setSel(d)
-    setF(cal[d] ? { type: cal[d].type, title: cal[d].title || '' } : { type: 'holiday', title: '' })
+    setErr('')
+    const c = cal[d]
+    setF(c ? { type: c.type, title: c.title || '', time: c.time ? c.time.slice(0, 5) : '' } : { type: 'holiday', title: '', time: '' })
   }
-  async function save() { await supabase.from('calendar_days').upsert({ date: sel, ...f }); load() }
+  async function save() {
+    const { error } = await supabase.from('calendar_days')
+      .upsert({ date: sel, type: f.type, title: f.title.trim() || null, time: timed && f.time ? f.time : null })
+    setErr(error ? error.message : '')
+    load()
+  }
   async function remove() { await supabase.from('calendar_days').delete().eq('date', sel); setSel(null); load() }
 
   return (
     <div className="card">
       <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
-      <p>Tap a date to mark a holiday, event, half day, or a working Sunday. Sundays are off by default.</p>
+      <p>Tap a date to mark a holiday, meeting, event, half day, or a working Sunday. Sundays are off by default. Meetings and events with a time remind everyone 2 hours and 30 minutes before.</p>
       <div className="grid7">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => <div key={w}>{w}</div>)}
         {Array.from({ length: new Date(days[0] + 'T00:00:00').getDay() }, (_, i) => <div key={'b' + i} />)}
@@ -1008,7 +1017,8 @@ function Calendar() {
           const cls = 'day ' + (off ? 'off' : c ? 'ev' : '') + (sel === d ? ' sel' : '')
           return (
             <div key={d} className={cls} onClick={() => pick(d)}>
-              <b>{+d.slice(8)}</b><br />{c ? (c.title || c.type) : ''}
+              <b>{+d.slice(8)}</b><br />{c ? (c.title || calType(c.type).label) : ''}
+              {c?.time && <><br /><small>{fmtClock(c.time)}</small></>}
             </div>
           )
         })}
@@ -1017,12 +1027,16 @@ function Calendar() {
         <div style={{ marginTop: 12 }}>
           <h3>{sel}</h3>
           <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-            <option value="holiday">Holiday (day off)</option>
-            <option value="working">Working day (overrides Sunday)</option>
-            <option value="half-day">Half day</option>
-            <option value="event">Event / note</option>
+            {Object.entries(CAL_TYPES).map(([k, v]) => <option key={k} value={k}>{v.option}</option>)}
           </select>
           <input placeholder="Title (e.g. Onam)" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          {timed && (
+            <>
+              <label htmlFor="cal-time">Time (optional)</label>
+              <input id="cal-time" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+            </>
+          )}
+          {err && <p className="err">{err}</p>}
           <button onClick={save}>Save</button>{' '}
           {cal[sel] && <button className="red" onClick={remove}>Remove</button>}
         </div>

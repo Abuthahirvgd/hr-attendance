@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 import Chatbot from './Chatbot.jsx'
@@ -227,7 +227,7 @@ function Dash({ go }) {
       // Coming up: holidays / half days from the calendar, plus approved leave starting later.
       const upcoming = [
         ...(c.data || []).filter((x) => x.date > t && x.type !== 'working')
-          .map((x) => ({ key: 'c' + x.date, date: x.date, title: x.title || 'Holiday', sub: x.type === 'half-day' ? 'Half day' : 'Holiday', tone: 'warn' })),
+          .map(calItem),
         ...approved.filter((x) => x.from_date > t)
           .map((x) => ({ key: 'l' + x.id, date: x.from_date, title: `${x.profiles?.name || 'Unknown'} · ${x.type} leave`, sub: x.from_date === x.to_date ? '1 day' : `Until ${fmtDay(x.to_date)}`, tone: 'info' })),
       ].sort((x, y) => x.date.localeCompare(y.date)).slice(0, 6)

@@ -29,6 +29,13 @@ export function isOff(d, cal) {
   return new Date(d + 'T00:00:00').getDay() === 0 ? 'Sunday' : null
 }
 
+// A calendar entry as a "Coming up" list item, labelled by its type.
+const CAL_TAG = { holiday: ['Holiday', 'warn'], 'half-day': ['Half day', 'warn'], event: ['Event', 'info'] }
+export function calItem(c) {
+  const [sub, tone] = CAL_TAG[c.type] || CAL_TAG.holiday
+  return { key: 'c' + c.date, date: c.date, title: c.title || sub, sub, tone }
+}
+
 // Attendance rules (hours = check-out minus check-in, lunch hour included):
 //   9h or more -> Present, 4h up to 9h -> Half day, under 4h -> Absent.
 // On a calendar 'half-day', 4h or more counts as Present.

@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Shared.jsx'
 import { ask, SUGGESTIONS } from './chatbot/answer.js'
 
+// Sparkles: one large four-point star plus two small ones.
 const ChatIcon = ({ size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z" /><path d="M8.5 10.5h7M8.5 13.5h4.5" />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M10 3.5c.4 3.6 2.4 5.6 6 6-3.6.4-5.6 2.4-6 6-.4-3.6-2.4-5.6-6-6 3.6-.4 5.6-2.4 6-6z" />
+    <path d="M18 13c.2 1.8 1.2 2.8 3 3-1.8.2-2.8 1.2-3 3-.2-1.8-1.2-2.8-3-3 1.8-.2 2.8-1.2 3-3z" />
+    <path d="M17.5 2.5c.15 1.2.8 1.85 2 2-1.2.15-1.85.8-2 2-.15-1.2-.8-1.85-2-2 1.2-.15 1.85-.8 2-2z" />
   </svg>
 )
 const SendIcon = () => (
@@ -17,7 +20,7 @@ const SendIcon = () => (
 
 const WELCOME = {
   from: 'bot',
-  text: "Hi! I'm your **HR Assistant**. Ask me about tasks, attendance, leave, holidays, birthdays or employee details, and I'll look it up for you.",
+  text: "Hi! I'm your **AI Assistant**. Ask me about tasks, attendance, leave, holidays, birthdays or employee details, and I'll look it up for you.",
   chips: SUGGESTIONS.slice(0, 4),
 }
 
@@ -100,17 +103,17 @@ export default function Chatbot({ go }) {
   return (
     <>
       {!open && (
-        <button className="cb-fab" onClick={() => setOpen(true)} aria-label="Open HR Assistant" title="HR Assistant">
+        <button className="cb-fab" onClick={() => setOpen(true)} aria-label="Open AI Assistant" title="AI Assistant">
           <ChatIcon />
         </button>
       )}
 
       {open && (
-        <section className="cb-panel" role="dialog" aria-label="HR Assistant">
+        <section className="cb-panel" role="dialog" aria-label="AI Assistant">
           <header className="cb-head">
             <div className="cb-avatar"><ChatIcon size={20} /></div>
             <div className="grow">
-              <b>HR Assistant</b>
+              <b>AI Assistant</b>
               <small>Answers from your live data</small>
             </div>
             <button className="ghost sm" onClick={clear} title="Start a new conversation">Clear</button>

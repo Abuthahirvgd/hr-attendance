@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
@@ -108,7 +108,7 @@ function Today({ me, go }) {
     const approved = leaves.filter((l) => l.status === 'approved')
     const upcoming = [
       ...(cl.data || []).filter((c) => c.date > t && c.type !== 'working')
-        .map((c) => ({ key: 'c' + c.date, date: c.date, title: c.title || 'Holiday', sub: c.type === 'half-day' ? 'Half day' : 'Holiday', tone: 'warn' })),
+        .map(calItem),
       ...approved.filter((l) => l.from_date > t)
         .map((l) => ({ key: 'l' + l.id, date: l.from_date, title: `${l.type} leave`, sub: l.from_date === l.to_date ? 'Approved' : `Until ${fmtDay(l.to_date)}`, tone: 'info' })),
     ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)

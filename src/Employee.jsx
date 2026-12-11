@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, fmtClock, dayMap, byDate, calOrder, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, fmtClock, dayMap, byDate, calOrder, isUpcoming, UPCOMING_SHOWN, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl, CalEntries } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
@@ -131,14 +131,16 @@ function Today({ me, go }) {
     })
     const approved = leaves.filter((l) => l.status === 'approved')
     const upcoming = [
-      ...(cl.data || []).filter((c) => c.date >= t && c.type !== 'working')
+      ...(cl.data || []).filter((c) => isUpcoming(c, t))
         .map(calItem),
       ...approved.filter((l) => l.from_date > t)
         .map((l) => ({ key: 'l' + l.id, date: l.from_date, title: `${l.type} leave`, sub: l.from_date === l.to_date ? 'Approved' : `Until ${fmtDay(l.to_date)}`, tone: 'info' })),
-    ].sort(calOrder).slice(0, 5)
+    ].sort(calOrder)
 
     setD({
-      t, cal, month, upcoming,
+      t, cal, month,
+      upcoming: upcoming.slice(0, UPCOMING_SHOWN),
+      upcomingMore: Math.max(0, upcoming.length - UPCOMING_SHOWN),
       rec: am[t] || null,
       tasks: tk.data || [],
       pending: leaves.filter((l) => l.status === 'pending').length,
@@ -358,7 +360,7 @@ function Today({ me, go }) {
         <div className="card">
           <div className="card-head">
             <h3>Coming up</h3>
-            <button className="ghost sm" onClick={() => go('cal')}>Calendar <Icon name="arrow" size={14} /></button>
+            <button className="ghost sm" onClick={() => go('cal')}>See All <Icon name="arrow" size={14} /></button>
           </div>
           {d.upcoming.length === 0
             ? <div className="empty">No holidays or leave in the next 60 days.</div>
@@ -379,6 +381,11 @@ function Today({ me, go }) {
                 ))}
               </ul>
             )}
+          {d.upcomingMore > 0 && (
+            <button className="ghost sm upcoming-more" onClick={() => go('cal')}>
+              +{d.upcomingMore} more in the calendar <Icon name="arrow" size={14} />
+            </button>
+          )}
         </div>
       </div>
     </>

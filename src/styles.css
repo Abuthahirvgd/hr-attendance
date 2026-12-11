@@ -495,3 +495,4 @@ td.empty { white-space: normal; }
 @keyframes rm-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
 @media (prefers-reduced-motion: reduce) { .rm-card, .rm-icon svg { animation: none; } }
 @media (max-width: 640px) { .rm-stack { right: 16px; top: calc(var(--top-h) + 8px); } }
+.upcoming-more { margin-top: 10px; }

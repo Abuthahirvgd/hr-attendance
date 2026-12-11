@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, dayMap, byDate, isDayType, calOrder, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, dayMap, byDate, isDayType, calOrder, isUpcoming, UPCOMING_SHOWN, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
 import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto, CalEntries, Time12 } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 import Chatbot from './Chatbot.jsx'
@@ -225,11 +225,11 @@ function Dash({ go }) {
 
       // Coming up: calendar entries from today on, plus approved leave starting later.
       const upcoming = [
-        ...(c.data || []).filter((x) => x.date >= t && x.type !== 'working')
+        ...(c.data || []).filter((x) => isUpcoming(x, t))
           .map(calItem),
         ...approved.filter((x) => x.from_date > t)
           .map((x) => ({ key: 'l' + x.id, date: x.from_date, title: `${x.profiles?.name || 'Unknown'} · ${x.type} leave`, sub: x.from_date === x.to_date ? '1 day' : `Until ${fmtDay(x.to_date)}`, tone: 'info' })),
-      ].sort(calOrder).slice(0, 6)
+      ].sort(calOrder)
 
       // Open work: tasks with a due date first (overdue, then soonest), then the newest without one.
       const deadlines = [
@@ -238,7 +238,9 @@ function Dash({ go }) {
       ].slice(0, 5).map((x) => ({ ...x, p: people[x.assigned_to] }))
 
       setS({
-        total, present, onLeave, off, upcoming, deadlines,
+        total, present, onLeave, off, deadlines,
+        upcoming: upcoming.slice(0, UPCOMING_SHOWN),
+        upcomingMore: Math.max(0, upcoming.length - UPCOMING_SHOWN),
         openTasks: open.length,
         overdueTasks: open.filter(isOverdue).length,
         pendingList: leaves.filter((x) => x.status === 'pending'),
@@ -341,7 +343,7 @@ function Dash({ go }) {
         <div className="card">
           <div className="card-head">
             <h3>Coming up</h3>
-            <button className="ghost sm" onClick={() => go('cal')}>Calendar <Icon name="arrow" size={14} /></button>
+            <button className="ghost sm" onClick={() => go('cal')}>See All <Icon name="arrow" size={14} /></button>
           </div>
           {s.upcoming.length === 0
             ? <div className="empty">No holidays or leave in the next 60 days.</div>
@@ -362,6 +364,11 @@ function Dash({ go }) {
                 ))}
               </ul>
             )}
+          {s.upcomingMore > 0 && (
+            <button className="ghost sm upcoming-more" onClick={() => go('cal')}>
+              +{s.upcomingMore} more in the calendar <Icon name="arrow" size={14} />
+            </button>
+          )}
         </div>
       </div>
     </>
@@ -1057,7 +1064,7 @@ function Calendar() {
                     {c.time && <small>{fmtClock(c.time)}</small>}
                   </div>
                   <button className="ghost sm" onClick={() => edit(c)}>Edit</button>
-                  <button className="ghost sm" onClick={() => remove(c)}>Remove</button>
+                  <button className="ghost sm danger-text" onClick={() => remove(c)}>Remove</button>
                 </li>
               ))}
             </ul>

@@ -64,6 +64,12 @@ export const fmtClock = (t) => {
 // A calendar entry's start as a Date (the time is India time).
 export const calStart = (c) => new Date(`${c.date}T${c.time.slice(0, 5)}:00+05:30`)
 
+// "Coming up" on the dashboards shows this many items; the rest are counted with a link to the calendar.
+export const UPCOMING_SHOWN = 3
+// A calendar entry still to come: from today on, not a working-day marker,
+// and not a timed entry whose start has already passed.
+export const isUpcoming = (c, t) => c.date >= t && c.type !== 'working' && !(c.time && calStart(c) <= new Date())
+
 // A calendar entry as a "Coming up" list item, labelled by its type.
 export function calItem(c) {
   const { label, tone } = calType(c.type)

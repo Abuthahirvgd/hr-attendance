@@ -14,7 +14,8 @@ const CHECK_MS = 20e3 // how often the clock is compared with the entries
 const FETCH_MS = 2 * 60e3 // how often entries are reloaded (picks up newly added meetings)
 
 const tomorrow = () => new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-const seenKey = (c, stage) => `reminder:${c.date}:${c.time}:${stage}`
+// Date first (for clean-up), then id; the time is included so a changed time reminds again.
+const seenKey = (c, stage) => `reminder:${c.date}:${c.id}:${c.time}:${stage}`
 
 // The browser only allows sound after the user has clicked the page once, which logging in does.
 let audio
@@ -79,7 +80,7 @@ export default function Reminders() {
       })
       if (fresh.length) {
         // A newer reminder for the same entry replaces the older one.
-        setShown((s) => [...s.filter((r) => !fresh.some((f) => f.c.date === r.c.date)), ...fresh])
+        setShown((s) => [...s.filter((r) => !fresh.some((f) => f.c.id === r.c.id)), ...fresh])
         chime()
       }
       tick((n) => n + 1) // keeps the "starts in" countdown current

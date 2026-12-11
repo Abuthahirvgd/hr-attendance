@@ -1,5 +1,21 @@
 import { Fragment, useEffect, useState } from 'react'
-import { supabase } from './supabase.js'
+import { supabase, calType, fmtClock } from './supabase.js'
+
+// A calendar day cell's entries (already in calOrder): the first two, then "+N more".
+// `off` is shown when there are no entries (e.g. "Sunday").
+export function CalEntries({ list = [], off }) {
+  if (!list.length) return off ? <span className="cal-line">{off}</span> : null
+  return (
+    <>
+      {list.slice(0, 2).map((c) => (
+        <span key={c.id} className={'cal-line' + (c.time ? ' timed' : '')} title={`${c.title || calType(c.type).label}${c.time ? ` · ${fmtClock(c.time)}` : ''}`}>
+          {c.time && <small>{fmtClock(c.time)} </small>}{c.title || calType(c.type).label}
+        </span>
+      ))}
+      {list.length > 2 && <span className="cal-more">+{list.length - 2} more</span>}
+    </>
+  )
+}
 
 export const initials = (name = '') =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'

@@ -37,12 +37,17 @@ create table leave_requests (
   rejection_reason text
 );
 
+-- Several meetings / events / other entries can share a date;
+-- the day types that decide attendance (holiday, half-day, working) are one per date.
 create table calendar_days (
-  date date primary key,
+  id uuid primary key default gen_random_uuid(),
+  date date not null,
   type text not null check (type in ('holiday','meeting','event','other','half-day','working')),
   title text,
   time time -- optional start time (India time), used for reminders
 );
+create unique index calendar_days_one_day_type on calendar_days (date) where type in ('holiday', 'half-day', 'working');
+create index calendar_days_date on calendar_days (date);
 
 -- Admin check (security definer avoids the "infinite recursion" RLS error)
 create or replace function public.is_admin() returns boolean

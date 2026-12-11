@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto } from './Shared.jsx'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, CAL_TYPES, fmtClock, dayMap, byDate, isDayType, calOrder, tagClass, workedHours, fmtHours, toTimeInput, fromTimeInput, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { Selfie, ChangePassword, Icon, Modal, ManualTag, Tile, initials, Avatar, squarePhoto, CalEntries } from './Shared.jsx'
 import { AdminWork, STATUS, isOverdue, isDueToday } from './Work.jsx'
 import Chatbot from './Chatbot.jsx'
 
@@ -30,7 +30,6 @@ export default function Admin({ tab, setTab }) {
   )
 }
 
-const asMap = (rows) => Object.fromEntries((rows || []).map((x) => [x.date, x]))
 
 const TZ = 'Asia/Kolkata'
 const dayOffset = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: TZ })
@@ -137,7 +136,7 @@ function TeamPerformance() {
       for (const x of tk.data || []) if (x.status in work) work[x.status]++
 
       // Today counts for someone only once they have checked out.
-      const cal = asMap(cl.data)
+      const cal = dayMap(cl.data)
       const byUser = {}
       for (const r of at.data || []) (byUser[r.user_id] ||= {})[r.date] = r
       const att = { Present: 0, 'Half day': 0, Leave: 0, Absent: 0 }
@@ -215,7 +214,7 @@ function Dash({ go }) {
       const people = Object.fromEntries(emps.map((p) => [p.id, p]))
       const leaves = l.data || []
       const approved = leaves.filter((x) => x.status === 'approved')
-      const cal = asMap(c.data)
+      const cal = dayMap(c.data)
       const total = emps.length
       const present = (a.data || []).length
       const onLeaveList = approved.filter((x) => x.from_date <= t && t <= x.to_date)
@@ -230,7 +229,7 @@ function Dash({ go }) {
           .map(calItem),
         ...approved.filter((x) => x.from_date > t)
           .map((x) => ({ key: 'l' + x.id, date: x.from_date, title: `${x.profiles?.name || 'Unknown'} · ${x.type} leave`, sub: x.from_date === x.to_date ? '1 day' : `Until ${fmtDay(x.to_date)}`, tone: 'info' })),
-      ].sort((x, y) => x.date.localeCompare(y.date)).slice(0, 6)
+      ].sort(calOrder).slice(0, 6)
 
       // Open work: tasks with a due date first (overdue, then soonest), then the newest without one.
       const deadlines = [
@@ -406,7 +405,7 @@ function Attendance() {
       supabase.from('leave_requests').select('*').eq('status', 'approved').lte('from_date', d).gte('to_date', d),
       supabase.from('calendar_days').select('*').eq('date', d),
     ])
-    const cal = asMap(c.data)
+    const cal = dayMap(c.data)
     setOff(isOff(d, cal))
     setRows((e.data || []).map((p) => {
       const at = (a.data || []).find((x) => x.user_id === p.id)
@@ -977,68 +976,109 @@ function Leaves() {
 
 function Calendar() {
   const [m, setM] = useState(today().slice(0, 7))
-  const [cal, setCal] = useState({})
+  const [rows, setRows] = useState([])
   const [sel, setSel] = useState(null)
-  const [f, setF] = useState({ type: 'holiday', title: '', time: '' })
+  const blank = { id: null, type: 'meeting', title: '', time: '' }
+  const [f, setF] = useState(blank)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const days = daysOfMonth(m)
   const timed = calType(f.type).timed
+  const cal = dayMap(rows) // day types, for the red / normal day colouring
+  const entries = byDate(rows) // everything, per date
+  const list = sel ? entries[sel] || [] : []
 
   const load = async () => {
     const { data } = await supabase.from('calendar_days').select('*').gte('date', days[0]).lte('date', days[days.length - 1])
-    setCal(asMap(data))
+    setRows(data || [])
   }
   useEffect(() => { load(); setSel(null) }, [m])
 
-  function pick(d) {
-    setSel(d)
+  function pick(d) { setSel(d); setF(blank); setErr('') }
+  function edit(c) {
     setErr('')
-    const c = cal[d]
-    setF(c ? { type: c.type, title: c.title || '', time: c.time ? c.time.slice(0, 5) : '' } : { type: 'holiday', title: '', time: '' })
+    setF({ id: c.id, type: c.type, title: c.title || '', time: c.time ? c.time.slice(0, 5) : '' })
   }
+
   async function save() {
-    const { error } = await supabase.from('calendar_days')
-      .upsert({ date: sel, type: f.type, title: f.title.trim() || null, time: timed && f.time ? f.time : null })
-    setErr(error ? error.message : '')
+    const row = { date: sel, type: f.type, title: f.title.trim() || null, time: timed && f.time ? f.time : null }
+    // A date has one day type (holiday / half day / working day): adding another replaces it.
+    const dayRow = isDayType(f.type) && list.find((x) => isDayType(x.type) && x.id !== f.id)
+    if (dayRow && f.id) {
+      setErr(`This date is already marked as ${calType(dayRow.type).label}. Edit or remove that entry instead.`)
+      return
+    }
+    const id = f.id || dayRow?.id
+    setBusy(true)
+    const { error } = id
+      ? await supabase.from('calendar_days').update(row).eq('id', id)
+      : await supabase.from('calendar_days').insert(row)
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setErr('')
+    setF(blank)
     load()
   }
-  async function remove() { await supabase.from('calendar_days').delete().eq('date', sel); setSel(null); load() }
+  async function remove(c) {
+    const { error } = await supabase.from('calendar_days').delete().eq('id', c.id)
+    if (error) { setErr(error.message); return }
+    if (f.id === c.id) setF(blank)
+    load()
+  }
 
   return (
     <div className="card">
       <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
-      <p>Tap a date to mark a holiday, meeting, event, half day, or a working Sunday. Sundays are off by default. Meetings and events with a time remind everyone 2 hours and 30 minutes before.</p>
+      <p>Tap a date to add holidays, meetings, events, a half day, or a working Sunday. A date can have several meetings and events. Sundays are off by default. Meetings and events with a time remind everyone 2 hours and 30 minutes before.</p>
       <div className="grid7">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => <div key={w}>{w}</div>)}
         {Array.from({ length: new Date(days[0] + 'T00:00:00').getDay() }, (_, i) => <div key={'b' + i} />)}
         {days.map((d) => {
           const off = isOff(d, cal)
-          const c = cal[d]
-          const cls = 'day ' + (off ? 'off' : c ? 'ev' : '') + (sel === d ? ' sel' : '')
+          const cls = 'day ' + (off ? 'off' : entries[d] ? 'ev' : '') + (sel === d ? ' sel' : '')
           return (
             <div key={d} className={cls} onClick={() => pick(d)}>
-              <b>{+d.slice(8)}</b><br />{c ? (c.title || calType(c.type).label) : ''}
-              {c?.time && <><br /><small>{fmtClock(c.time)}</small></>}
+              <b>{+d.slice(8)}</b>
+              <CalEntries list={entries[d]} />
             </div>
           )
         })}
       </div>
       {sel && (
-        <div style={{ marginTop: 12 }}>
-          <h3>{sel}</h3>
+        <div style={{ marginTop: 16 }}>
+          <h3>{new Date(sel + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+          {list.length > 0 && (
+            <ul className="cal-entries">
+              {list.map((c) => (
+                <li key={c.id} className={f.id === c.id ? 'editing' : ''}>
+                  <span className={'tag ' + calType(c.type).tone}>{calType(c.type).label}</span>
+                  <div className="grow">
+                    <b>{c.title || calType(c.type).label}</b>
+                    {c.time && <small>{fmtClock(c.time)}</small>}
+                  </div>
+                  <button className="ghost sm" onClick={() => edit(c)}>Edit</button>
+                  <button className="ghost sm" onClick={() => remove(c)}>Remove</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 style={{ fontSize: 14 }}>{f.id ? 'Edit entry' : list.length ? 'Add another entry' : 'Add an entry'}</h3>
           <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
             {Object.entries(CAL_TYPES).map(([k, v]) => <option key={k} value={k}>{v.option}</option>)}
           </select>
-          <input placeholder="Title (e.g. Onam)" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          <input placeholder="Title (e.g. Team meeting, Onam)" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
           {timed && (
             <>
               <label htmlFor="cal-time">Time (optional)</label>
               <input id="cal-time" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
             </>
           )}
+          {!f.id && isDayType(f.type) && list.some((x) => isDayType(x.type)) && (
+            <p className="muted">This replaces the date's current {calType(list.find((x) => isDayType(x.type)).type).label}.</p>
+          )}
           {err && <p className="err">{err}</p>}
-          <button onClick={save}>Save</button>{' '}
-          {cal[sel] && <button className="red" onClick={remove}>Remove</button>}
+          <button onClick={save} disabled={busy}>{f.id ? 'Save changes' : 'Add'}</button>{' '}
+          {f.id && <button className="grey" onClick={() => { setF(blank); setErr('') }}>Cancel</button>}
         </div>
       )}
     </div>

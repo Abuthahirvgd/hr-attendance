@@ -30,16 +30,30 @@ export function isOff(d, cal) {
 }
 
 // Calendar entry types, in the order the admin picks from.
-// timed: the entry can have a start time (and so gets reminders).
+// timed: the entry can have a start time (and so gets reminders); a date can have any number of these.
+// day: the entry decides attendance for its date; a date has at most one of these.
 export const CAL_TYPES = {
-  holiday: { label: 'Holiday', option: 'Holiday (day off)', tone: 'warn' },
+  holiday: { label: 'Holiday', option: 'Holiday (day off)', tone: 'warn', day: true },
   meeting: { label: 'Meeting', option: 'Meeting', tone: 'info', timed: true },
   event: { label: 'Event', option: 'Event / note', tone: 'info', timed: true },
   other: { label: 'Other', option: 'Other', tone: '', timed: true },
-  'half-day': { label: 'Half day', option: 'Half day', tone: 'warn' },
-  working: { label: 'Working day', option: 'Working day (overrides Sunday)', tone: '' },
+  'half-day': { label: 'Half day', option: 'Half day', tone: 'warn', day: true },
+  working: { label: 'Working day', option: 'Working day (overrides Sunday)', tone: '', day: true },
 }
 export const calType = (t) => CAL_TYPES[t] || CAL_TYPES.other
+export const isDayType = (t) => !!CAL_TYPES[t]?.day
+
+// date -> its day-type entry (holiday / half-day / working). This is the `cal` that isOff and statusOf read.
+export const dayMap = (rows) => Object.fromEntries((rows || []).filter((x) => isDayType(x.type)).map((x) => [x.date, x]))
+// Order within a date: the day-type entry first, then by time (entries without a time last).
+export const calOrder = (a, b) =>
+  a.date.localeCompare(b.date) || isDayType(b.type) - isDayType(a.type) || (a.time || '99').localeCompare(b.time || '99')
+// date -> all its entries, in calOrder.
+export const byDate = (rows) => {
+  const m = {}
+  ;[...(rows || [])].sort(calOrder).forEach((x) => (m[x.date] ||= []).push(x))
+  return m
+}
 
 // '14:00:00' -> '2:00 pm'
 export const fmtClock = (t) => {
@@ -53,7 +67,7 @@ export const calStart = (c) => new Date(`${c.date}T${c.time.slice(0, 5)}:00+05:3
 // A calendar entry as a "Coming up" list item, labelled by its type.
 export function calItem(c) {
   const { label, tone } = calType(c.type)
-  return { key: 'c' + c.date, date: c.date, time: c.time, title: c.title || label, sub: label, tone }
+  return { key: 'c' + c.id, date: c.date, type: c.type, time: c.time, title: c.title || label, sub: label, tone }
 }
 
 // Attendance rules (hours = check-out minus check-in, lunch hour included):

@@ -1,7 +1,7 @@
 // HR Assistant: answers a parsed question with read-only queries.
 // It uses the admin's own login, so the database rules (is_admin) decide what it can see.
 // Nothing here inserts, updates or deletes.
-import { supabase, today, fmtTime, statusOf, isOff, workedHours, fmtHours, calType, fmtClock } from '../supabase.js'
+import { supabase, today, fmtTime, statusOf, isOff, workedHours, fmtHours, calType, fmtClock, dayMap, isDayType, calOrder } from '../supabase.js'
 import { parse, addDays, fmtD, daysBetween } from './parse.js'
 
 // A reply: { text, items?: [{ title, sub, tag, tone }], more?, actions?: [{ label, tab }], chips?: [text], choices?: [{ label, value }] }
@@ -223,7 +223,7 @@ async function attendanceData(q, people, from, to) {
   let l = supabase.from('leave_requests').select('user_id,status,from_date,to_date,type').eq('status', 'approved').lte('from_date', to).gte('to_date', from)
   if (narrow) { a = a.in('user_id', ids); l = l.in('user_id', ids) }
   const [att, lv, cl] = await Promise.all([run(a), run(l), run(supabase.from('calendar_days').select('*').gte('date', from).lte('date', to))])
-  const cal = Object.fromEntries(cl.map((x) => [x.date, x]))
+  const cal = dayMap(cl)
   const byUser = {}
   for (const r of att) (byUser[r.user_id] ||= {})[r.date] = r
   const leavesOf = (id) => lv.filter((x) => x.user_id === id)
@@ -546,19 +546,21 @@ async function holiday(q) {
   if (q.sub === 'check' && q.range) {
     const d = q.range.from
     const rows = await run(supabase.from('calendar_days').select('*').eq('date', d))
-    const cal = Object.fromEntries(rows.map((x) => [x.date, x]))
+    const cal = dayMap(rows)
     const off = isOff(d, cal)
     const c = cal[d]
     const label = q.range.phrase.startsWith('on ') ? fmtD(d, true) : q.range.phrase
     const Label = label[0].toUpperCase() + label.slice(1)
+    const others = rows.filter((x) => !isDayType(x.type)).sort(calOrder)
     const text = off
       ? `Yes, ${label} is a day off: **${off}**.`
       : c?.type === 'half-day' ? `${Label} is a **half day**${c.title ? ` (${c.title})` : ''}.`
-        : `No, ${label} is a **working day**${c?.type === 'working' ? ' (a working Sunday)' : ''}${calType(c?.type).timed && c ? `. ${calType(c.type).label}: ${c.title || '-'}${c.time ? ` at ${fmtClock(c.time)}` : ''}` : ''}.`
-    return { text, actions }
+        : `No, ${label} is a **working day**${c?.type === 'working' ? ' (a working Sunday)' : ''}.`
+    const items = others.map((x) => ({ title: x.title || calType(x.type).label, sub: x.time ? fmtClock(x.time) : 'No time set', tag: calType(x.type).label, tone: calType(x.type).tone }))
+    return { text: text + (others.length ? ` It has ${plural(others.length, 'calendar entry', 'calendar entries')}:` : ''), items, actions }
   }
   const range = q.range || { from: t, to: addDays(t, 60), phrase: 'in the next 60 days' }
-  const rows = await run(supabase.from('calendar_days').select('*').gte('date', range.from).lte('date', range.to).neq('type', 'working').order('date'))
+  const rows = (await run(supabase.from('calendar_days').select('*').gte('date', range.from).lte('date', range.to).neq('type', 'working'))).sort(calOrder)
   const hol = rows.filter((x) => x.type === 'holiday').length
   return {
     text: rows.length

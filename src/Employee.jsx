@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, fmtClock, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
-import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl } from './Shared.jsx'
+import { supabase, today, fmtTime, daysOfMonth, statusOf, isOff, calItem, calType, fmtClock, dayMap, byDate, calOrder, tagClass, workedHours, fmtHours, FULL_DAY_HOURS, HALF_DAY_HOURS } from './supabase.js'
+import { ChangePassword, Icon, ManualTag, Tile, Avatar, squarePhoto, usePhotoUrl, CalEntries } from './Shared.jsx'
 import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
@@ -28,35 +28,58 @@ export default function Employee({ me, tab, setTab, reloadProfile }) {
 
 function Calendar() {
   const [m, setM] = useState(today().slice(0, 7))
-  const [cal, setCal] = useState({})
+  const [rows, setRows] = useState([])
+  const [sel, setSel] = useState(null)
   const days = daysOfMonth(m)
+  const cal = dayMap(rows)
+  const entries = byDate(rows)
+  const list = sel ? entries[sel] || [] : []
+  const describe = (c) => `${c.title || calType(c.type).label}${c.time ? ` at ${fmtClock(c.time)}` : ''}`
 
   useEffect(() => {
-    (async () => {
+    setSel(null)
+    ;(async () => {
       const { data } = await supabase.from('calendar_days').select('*').gte('date', days[0]).lte('date', days[days.length - 1])
-      setCal(Object.fromEntries((data || []).map((x) => [x.date, x])))
+      setRows(data || [])
     })()
   }, [m])
 
   return (
     <div className="card">
       <input type="month" value={m} onChange={(e) => setM(e.target.value)} />
-      <p>Sundays are off by default unless marked as working.</p>
+      <p>Sundays are off by default unless marked as working. Tap a date to see all its meetings and events.</p>
       <div className="grid7">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => <div key={w}>{w}</div>)}
         {Array.from({ length: new Date(days[0] + 'T00:00:00').getDay() }, (_, i) => <div key={'b' + i} />)}
         {days.map((d) => {
           const off = isOff(d, cal)
-          const c = cal[d]
-          const cls = 'day readonly ' + (off ? 'off' : c ? 'ev' : '')
+          const list = entries[d] || []
+          const cls = 'day ' + (off ? 'off' : list.length ? 'ev' : '') + (list.length ? '' : ' readonly') + (sel === d ? ' sel' : '')
           return (
-            <div key={d} className={cls} aria-label={`${d}${c ? `, ${c.title || calType(c.type).label}${c.time ? ` at ${fmtClock(c.time)}` : ''}` : off ? `, ${off}` : ''}`}>
-              <b>{+d.slice(8)}</b><br />{c ? (c.title || calType(c.type).label) : off || ''}
-              {c?.time && <><br /><small>{fmtClock(c.time)}</small></>}
+            <div key={d} className={cls} onClick={() => setSel(list.length ? d : null)}
+              aria-label={`${d}${list.length ? `, ${list.map(describe).join(', ')}` : off ? `, ${off}` : ''}`}>
+              <b>{+d.slice(8)}</b>
+              <CalEntries list={list} off={off} />
             </div>
           )
         })}
       </div>
+      {sel && (
+        <div style={{ marginTop: 16 }}>
+          <h3>{new Date(sel + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+          <ul className="cal-entries">
+            {list.map((c) => (
+              <li key={c.id}>
+                <span className={'tag ' + calType(c.type).tone}>{calType(c.type).label}</span>
+                <div className="grow">
+                  <b>{c.title || calType(c.type).label}</b>
+                  {c.time && <small>{fmtClock(c.time)}</small>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }
@@ -99,7 +122,7 @@ function Today({ me, go }) {
         .order('due_date', { ascending: true, nullsFirst: false }),
     ])
     const leaves = lv.data || []
-    const cal = Object.fromEntries((cl.data || []).map((x) => [x.date, x]))
+    const cal = dayMap(cl.data)
     const am = Object.fromEntries((att.data || []).map((x) => [x.date, x]))
     const month = {}
     days.filter((x) => x <= t).forEach((x) => {
@@ -112,7 +135,7 @@ function Today({ me, go }) {
         .map(calItem),
       ...approved.filter((l) => l.from_date > t)
         .map((l) => ({ key: 'l' + l.id, date: l.from_date, title: `${l.type} leave`, sub: l.from_date === l.to_date ? 'Approved' : `Until ${fmtDay(l.to_date)}`, tone: 'info' })),
-    ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5)
+    ].sort(calOrder).slice(0, 5)
 
     setD({
       t, cal, month, upcoming,
@@ -375,7 +398,7 @@ function History({ me }) {
         supabase.from('leave_requests').select('*').eq('user_id', me.id),
         supabase.from('calendar_days').select('*').gte('date', a).lte('date', b),
       ])
-      const cal = Object.fromEntries((cl.data || []).map((x) => [x.date, x]))
+      const cal = dayMap(cl.data)
       const am = Object.fromEntries((att.data || []).map((x) => [x.date, x]))
       setRows(days.map((d) => ({ d, at: am[d], st: statusOf(d, am[d], lv.data || [], cal) })))
     })()

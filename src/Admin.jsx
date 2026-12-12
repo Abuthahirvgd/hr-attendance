@@ -6,13 +6,13 @@ import Chatbot from './Chatbot.jsx'
 
 // [key, label, icon, sidebar group]
 export const ADMIN_TABS = [
-  ['dash', 'Dashboard', 'grid', 'General'],
-  ['att', 'Attendance', 'check', 'General'],
+  ['dash', 'Dashboard', 'dashboard', 'General'],
+  ['att', 'Attendance', 'attendance', 'General'],
   ['cal', 'Calendar', 'calendar', 'General'],
   ['emp', 'Employees', 'users', 'Management'],
-  ['work', 'Work', 'clipboard', 'Management'],
-  ['leave', 'Leaves', 'plane', 'Management'],
-  ['me', 'Account', 'lock', 'Settings'],
+  ['work', 'Work', 'briefcase', 'Management'],
+  ['leave', 'Leaves', 'leave', 'Management'],
+  ['me', 'Account', 'settings', 'Settings'],
 ]
 
 export default function Admin({ tab, setTab }) {
@@ -274,15 +274,15 @@ function Dash({ go }) {
       </div>
 
       {s.off && (
-        <div className="banner"><Icon name="sun" /> Today is a day off: <b>{s.off}</b></div>
+        <div className="banner"><Icon name="coffee" /> Today is a day off: <b>{s.off}</b></div>
       )}
 
       <div className="tiles">
         <Tile tone="primary" icon="users" value={s.total} label="Active employees" sub="On the payroll today" />
-        <Tile tone="good" icon="check" value={s.present} label="Present today" sub={`${s.checkedOut} checked out`} />
-        <Tile tone="warn" icon="plane" value={s.onLeave} label="On leave" sub="Approved leave today" />
-        <Tile tone="bad" icon="alert" value={s.absent} label="Not marked yet" sub={s.off ? 'Day off' : 'Yet to check in'} />
-        <Tile tone="info" icon="inbox" value={s.pendingList.length} label="Leave requests" sub="Waiting for decision" onClick={() => go('leave')} />
+        <Tile tone="good" icon="userCheck" value={s.present} label="Present today" sub={`${s.checkedOut} checked out`} />
+        <Tile tone="warn" icon="leave" value={s.onLeave} label="On leave" sub="Approved leave today" />
+        <Tile tone="bad" icon="userX" value={s.absent} label="Not marked yet" sub={s.off ? 'Day off' : 'Yet to check in'} />
+        <Tile tone="info" icon="hourglass" value={s.pendingList.length} label="Leave requests" sub="Waiting for decision" onClick={() => go('leave')} />
       </div>
 
       <div className="dash-grid">
@@ -435,7 +435,7 @@ function Attendance() {
         </div>
       </div>
 
-      {off && <div className="banner"><Icon name="sun" /> {fmtDate(d)} is a day off: <b>{off}</b></div>}
+      {off && <div className="banner"><Icon name="coffee" /> {fmtDate(d)} is a day off: <b>{off}</b></div>}
       {notice && <div className="notice"><Icon name="check" size={16} /> {notice}</div>}
 
       <div className="seg" role="group" aria-label="Show">

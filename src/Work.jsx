@@ -27,10 +27,10 @@ const Due = ({ t }) => (
 function Counts({ tasks, filter, setFilter }) {
   const n = (f) => tasks.filter(f).length
   const items = [
-    ['assigned', 'Assigned', 'Not started yet', n((t) => t.status === 'assigned'), 'warn', 'inbox'],
-    ['in_progress', 'In progress', 'Being worked on', n((t) => t.status === 'in_progress'), 'info', 'clock'],
+    ['assigned', 'Assigned', 'Not started yet', n((t) => t.status === 'assigned'), 'warn', 'listTodo'],
+    ['in_progress', 'In progress', 'Being worked on', n((t) => t.status === 'in_progress'), 'info', 'play'],
     ['completed', 'Completed', 'Finished', n((t) => t.status === 'completed'), 'good', 'check'],
-    ['overdue', 'Overdue', 'Past the due date', n(isOverdue), 'bad', 'alert'],
+    ['overdue', 'Overdue', 'Past the due date', n(isOverdue), 'bad', 'alarm'],
   ]
   return (
     <div className="tiles">

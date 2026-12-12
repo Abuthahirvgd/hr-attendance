@@ -5,12 +5,12 @@ import { MyWork, STATUS, isOverdue } from './Work.jsx'
 
 // [key, label, icon, sidebar group]
 export const EMPLOYEE_TABS = [
-  ['today', 'Today', 'sun', 'General'],
-  ['work', 'My work', 'clipboard', 'General'],
-  ['history', 'History', 'clock', 'General'],
+  ['today', 'Today', 'home', 'General'],
+  ['work', 'My work', 'briefcase', 'General'],
+  ['history', 'History', 'history', 'General'],
   ['cal', 'Calendar', 'calendar', 'General'],
-  ['leave', 'Leave', 'plane', 'Requests'],
-  ['profile', 'Profile', 'user', 'Settings'],
+  ['leave', 'Leave', 'leave', 'Requests'],
+  ['profile', 'Profile', 'idCard', 'Settings'],
 ]
 
 export default function Employee({ me, tab, setTab, reloadProfile }) {
@@ -240,19 +240,19 @@ function Today({ me, go }) {
       </div>
 
       {d.onLeave
-        ? <div className="banner"><Icon name="plane" /> You are on approved <b>{d.onLeave.type}</b> leave today.</div>
+        ? <div className="banner"><Icon name="leave" /> You are on approved <b>{d.onLeave.type}</b> leave today.</div>
         : d.off
-          ? <div className="banner"><Icon name="sun" /> Today is a day off: <b>{d.off}</b></div>
-          : d.cal[d.t]?.type === 'half-day' && <div className="banner"><Icon name="clock" /> Today is a half day{d.cal[d.t].title ? `: ${d.cal[d.t].title}` : ''}. {HALF_DAY_HOURS}h counts as a full day.</div>}
+          ? <div className="banner"><Icon name="coffee" /> Today is a day off: <b>{d.off}</b></div>
+          : d.cal[d.t]?.type === 'half-day' && <div className="banner"><Icon name="halfDay" /> Today is a half day{d.cal[d.t].title ? `: ${d.cal[d.t].title}` : ''}. {HALF_DAY_HOURS}h counts as a full day.</div>}
 
       <div className="tiles">
-        <Tile tone="primary" icon="clock" value={fmtHours(hours)} label="Worked today"
+        <Tile tone="primary" icon="timer" value={fmtHours(hours)} label="Worked today"
           sub={rec ? (rec.check_out ? 'Checked out' : `${pct}% of ${target}h`) : 'Not checked in'} />
-        <Tile tone="good" icon="check" value={n('Present')} label="Present this month"
+        <Tile tone="good" icon="calCheck" value={n('Present')} label="Present this month"
           sub={`${n('Half day')} half day${n('Half day') === 1 ? '' : 's'} · ${n('Leave')} on leave`} />
-        <Tile tone={overdue ? 'bad' : 'info'} icon="clipboard" value={tasks.length} label="Open tasks"
+        <Tile tone={overdue ? 'bad' : 'info'} icon="listTodo" value={tasks.length} label="Open tasks"
           sub={overdue ? `${overdue} overdue` : 'None overdue'} onClick={() => go('work')} />
-        <Tile tone="warn" icon="inbox" value={d.pending} label="Leave requests" sub="Waiting for approval" onClick={() => go('leave')} />
+        <Tile tone="warn" icon="hourglass" value={d.pending} label="Leave requests" sub="Waiting for approval" onClick={() => go('leave')} />
       </div>
 
       <div className="dash-grid">
@@ -293,7 +293,7 @@ function Today({ me, go }) {
               {on && <video ref={video} autoPlay playsInline muted />}
               <div className="task-actions">
                 {!on
-                  ? <button className="with-icon" onClick={start}><Icon name="user" size={16} /> Open camera</button>
+                  ? <button className="with-icon" onClick={start}><Icon name="camera" size={16} /> Open camera</button>
                   : <>
                     <button disabled={busy} onClick={capture}>{busy ? 'Saving...' : 'Take selfie and mark attendance'}</button>
                     <button className="grey" disabled={busy} onClick={stop}>Cancel</button>
